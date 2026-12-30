@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en-NZ">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Piano Mate</title>
+<meta name="description" content="Learn to play piano and read music with tunes you already know. It listens as you play and tells you how you went.">
+<meta name="theme-color" content="#a3142e">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23a3142e'/%3E%3Cpath d='M10 22h13v32H10zM25.500 22h13v32h-13zM41 22h13v32H41z' fill='%23fff'/%3E%3Cpath d='M19.500 22h9v19h-9zM35.500 22h9v19h-9z' fill='%2317120f'/%3E%3C/svg%3E">
+/*LINKS*/
+<style>/*STYLE*/</style>
+</head>
+<body>
+<div id="home">
+  <header class="hero">
+    <div class="wrap top">
+      <div><h1>Piano Mate</h1><p>Kia ora. Learn to play and to read music, with tunes you already know. It listens to your piano and tells you exactly how you went.</p></div>
+      <div class="go"><button id="next" class="big"></button><button id="toRead" class="ghost">Practise reading notes</button><button data-listen class="ghost">Set up listening</button></div>
+    </div>
+    <div class="wrap"><dl id="stats"></dl></div>
+    <div class="heroKeys"><div class="felt"></div><div id="heroKb" class="kb"></div></div>
+  </header>
+  <main class="wrap">
+    <section><h2>Your path</h2><p class="lead">Short lessons, each followed by a tune that uses what you just learned. Jump about if you like, nothing is locked.</p><ol id="path"></ol></section>
+    <section><div class="row"><h2>Songs</h2><input id="find" type="search" placeholder="Find a song" aria-label="Find a song"><div class="seg" id="lev" role="group" aria-label="Level"></div></div><ul id="songs"></ul></section>
+    <section class="own"><div><h2>Learn any song you like</h2><p>Game music, a favourite from YouTube, anything. Play it, and the app listens, writes out the sheet music and suggests the fingering. You choose how simple it is.</p></div><div class="two"><button class="big" id="make">Turn a song into sheet music</button><label class="file ghost">Open a MIDI file<input id="midiFile" type="file" accept=".mid,.midi,audio/midi"></label></div></section>
+    <footer><p>Everything stays on this device. Sound from your microphone or a song is used to find the notes, then thrown away. It is never saved or sent anywhere.</p><p>Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0. Music symbols: Bravura by Steinberg, SIL OFL. Note finding: Basic Pitch by Spotify, Apache 2.0.</p></footer>
+  </main>
+</div>
+
+<div id="play" hidden>
+  <div class="bar1">
+    <button id="back" class="ic" aria-label="Back to songs"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <div class="ttl"><h1 id="pTitle"></h1><p id="pBy"></p></div>
+    <div class="seg" id="mode" role="group" aria-label="How to practise"></div>
+    <button id="run" class="big">Start</button>
+    <button data-listen id="micBtn" class="ghost"></button>
+  </div>
+  <div class="bar2">
+    <label class="spd">Speed <input id="speed" type="range" min="30" max="130" step="5"><output id="speedOut"></output></label>
+    <div class="seg" id="hands" role="group" aria-label="Which hand"></div>
+    <div class="seg" id="help" role="group" aria-label="How much help"></div>
+    <button id="tweak" class="ghost" aria-expanded="false" hidden>Adjust the music</button>
+    <label class="bars">Bars <input id="from" type="number" min="1" inputmode="numeric" aria-label="From bar"> to <input id="to" type="number" min="1" inputmode="numeric" aria-label="To bar"></label>
+    <button id="more" class="ghost" aria-expanded="false">Options</button>
+  </div>
+  <div id="opts" hidden></div>
+  <div id="adj" hidden></div>
+  <div id="say" role="status" aria-live="polite"></div>
+  <div id="stage"><div id="sheet"></div><canvas id="fall" hidden></canvas></div>
+  <div class="case"><div class="felt"></div><div id="kb" class="kb"></div></div>
+</div>
+
+<div id="read" hidden>
+  <div class="bar1"><button id="rBack" class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ttl"><h1>Reading notes</h1><p id="rStat"></p></div><div class="seg" id="rSet" role="group" aria-label="Which notes"></div><button data-listen class="ghost">Set up listening</button></div>
+  <div id="rSay" role="status" aria-live="polite"></div>
+  <div id="rSheet"></div>
+  <div id="rBtns"></div>
+  <div class="case"><div class="felt"></div><div id="rKb" class="kb"></div></div>
+</div>
+
+<dialog id="dlg"></dialog>
+<script type="text/plain" id="scribe">/*SCRIBE*/</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
