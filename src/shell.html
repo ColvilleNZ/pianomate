@@ -15,7 +15,7 @@
   <header class="hero">
     <div class="wrap top">
       <div><h1>Piano Mate</h1><p>Kia ora. Learn to play and to read music, with tunes you already know. It listens to your piano and tells you exactly how you went.</p></div>
-      <div class="go"><button id="next" class="big"></button><button id="toRead" class="ghost">Practise reading notes</button><button data-listen class="ghost">Set up listening</button></div>
+      <div class="go"><button id="next" class="big"></button><button id="toRead" class="ghost">Practise reading notes</button><div class="pair"><button data-listen class="ghost">Set up listening</button><button class="ghost metBtn"><svg viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM6.500 15h11M12 15l6.500-9"/></svg>Metronome</button></div></div>
     </div>
     <div class="wrap"><dl id="stats"></dl></div>
     <div class="heroKeys"><div class="felt"></div><div id="heroKb" class="kb"></div></div>
@@ -29,26 +29,31 @@
 </div>
 
 <div id="play" hidden>
-  <div class="bar1">
+  <div class="bar1" id="bar">
     <button id="back" class="ic" aria-label="Back to songs"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="ttl"><h1 id="pTitle"></h1><p id="pBy"></p></div>
     <div class="seg" id="mode" role="group" aria-label="How to practise"></div>
-    <button id="run" class="big">Start</button>
     <button data-listen id="micBtn" class="ghost"></button>
+    <button class="ic metBtn" aria-label="Metronome" title="Metronome"><svg viewBox="0 0 24 24"><path d="M9 3h6l4 18H5zM6.500 15h11M12 15l6.500-9"/></svg></button>
+    <button id="menuBtn" class="ghost" aria-expanded="true" aria-controls="menu"></button>
+    <button id="run" class="big">Start</button>
   </div>
-  <div class="bar2">
-    <label class="spd">Speed <input id="speed" type="range" min="30" max="130" step="5"><output id="speedOut"></output></label>
-    <div class="seg" id="hands" role="group" aria-label="Which hand"></div>
-    <div class="seg" id="help" role="group" aria-label="How much help"></div>
-    <button id="tweak" class="ghost" aria-expanded="false" hidden>Adjust the music</button>
-    <label class="bars">Bars <input id="from" type="number" min="1" inputmode="numeric" aria-label="From bar"> to <input id="to" type="number" min="1" inputmode="numeric" aria-label="To bar"></label>
-    <button id="more" class="ghost" aria-expanded="false">Options</button>
+  <div id="menu">
+    <div class="bar2">
+      <label class="spd">Speed <input id="speed" type="range" min="30" max="130" step="5"><output id="speedOut"></output></label>
+      <div class="seg" id="hands" role="group" aria-label="Which hand"></div>
+      <div class="seg" id="help" role="group" aria-label="How much help"></div>
+      <button id="tweak" class="ghost" aria-expanded="false" hidden>Adjust the music</button>
+      <label class="bars">Bars <input id="from" type="number" min="1" inputmode="numeric" aria-label="From bar"> to <input id="to" type="number" min="1" inputmode="numeric" aria-label="To bar"></label>
+      <button id="full" class="ghost ic" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+      <button id="more" class="ghost" aria-expanded="false">Options</button>
+    </div>
+    <div id="opts" hidden></div>
+    <div id="adj" hidden></div>
   </div>
-  <div id="opts" hidden></div>
-  <div id="adj" hidden></div>
-  <div id="say" role="status" aria-live="polite"></div>
-  <div id="stage"><div id="sheet"></div><canvas id="fall" hidden></canvas></div>
-  <div class="case"><div class="felt"></div><div id="kb" class="kb"></div></div>
+  <div id="sayRow"><div class="beats" aria-hidden="true"></div><div id="say" role="status" aria-live="polite"></div></div>
+  <div id="stage"><div id="chart" hidden></div><div id="sheet"></div><canvas id="fall" hidden></canvas></div>
+  <div class="case" id="kbCase"><div class="felt"></div><div id="kb" class="kb"></div></div>
 </div>
 
 <div id="read" hidden>

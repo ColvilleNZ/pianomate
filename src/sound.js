@@ -26,9 +26,17 @@ const Sound = {
     return h;
   },
   hush() { (this.playing || []).forEach(x => x.h.stop()); this.playing = []; this.busyUntil = performance.now() + 200; },
-  click(strong, delay = 0) {
-    if (!this.ctx) return; const t = this.ctx.currentTime + Math.max(0, delay), o = this.ctx.createOscillator(), g = this.ctx.createGain();
-    o.frequency.value = strong ? 1760 : 1180; g.gain.setValueAtTime(.28, t); g.gain.exponentialRampToValueAtTime(.001, t + .05); o.connect(g); g.connect(this.out); o.start(t); o.stop(t + .06);
+  /* level: 2 first beat, 1 beat, 0 in between */
+  click(level, delay = 0, out = this.out) {
+    const c = this.ctx; if (!c) return; const t = c.currentTime + Math.max(0, delay), g = c.createGain(), kind = SET.click, v = SET.clickVol * [.4, .8, 1][level]; g.connect(out);
+    const env = (peak, len) => { g.gain.setValueAtTime(Math.max(.002, peak * v), t); g.gain.exponentialRampToValueAtTime(.001, t + len); };
+    if (kind === 'tick') {
+      if (!this.hiss) { this.hiss = c.createBuffer(1, c.sampleRate * .05 | 0, c.sampleRate); const d = this.hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+      const s = c.createBufferSource(), f = c.createBiquadFilter(); s.buffer = this.hiss; f.type = 'bandpass'; f.Q.value = 1.4; f.frequency.value = [5200, 3600, 2400][level]; s.connect(f); f.connect(g); env(1.6, .035); s.start(t);
+    } else {
+      const o = c.createOscillator(), hz = kind === 'wood' ? [1050, 800, 1150][level] : [1180, 1180, 1760][level]; o.frequency.setValueAtTime(kind === 'wood' ? hz * 1.5 : hz, t); if (kind === 'wood') { o.type = 'triangle'; o.frequency.exponentialRampToValueAtTime(hz, t + .012); }
+      env(kind === 'wood' ? .9 : .5, kind === 'wood' ? .075 : .05); o.connect(g); o.start(t); o.stop(t + .09);
+    }
   },
 };
 

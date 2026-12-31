@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STORE = 'pianomate';
-const DEF = { songs: {}, days: {}, know: {}, own: [], set: { letters: 'fade', names: 'abc', fingers: true, hand: true, keys: 'stuck', keyNames: true, view: 'sheet', metro: true, backing: true, phones: false, midiSound: false, size: 14, cents: 0, delay: 0, mode: 'wait', read: 'five' } };
+const DEF = { songs: {}, days: {}, know: {}, own: [], set: { letters: 'fade', names: 'abc', fingers: true, hand: true, keys: 'stuck', keyNames: true, view: 'sheet', metro: true, backing: true, phones: false, midiSound: false, size: 14, cents: 0, delay: 0, bpm: 90, beats: 4, sub: 1, click: 'wood', clickVol: .7, accent: true, flash: true, count: 1, faster: '', piano: 'big', slim: false, mode: 'wait', read: 'five' } };
 let DB = structuredClone(DEF);
 try { const d = JSON.parse(localStorage.getItem(STORE)); if (d) { DB = { ...DB, ...d, set: { ...DB.set, ...d.set } }; } } catch (e) { /* private window: carry on without saving */ }
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(DB)); return true; } catch (e) { return false; } };
@@ -40,29 +40,20 @@ class Keyboard {
   cls(m, c, on = true) { const k = this.keys[m]; if (k) k.classList.toggle(c, on); }
   flash(m, c, ms = 380) { const k = this.keys[m]; if (!k) return; k.classList.add(c); clearTimeout(k['_' + c]); k['_' + c] = setTimeout(() => k.classList.remove(c), ms); }
   next(notes) { for (const m in this.keys) this.keys[m].classList.remove('nR', 'nL'); notes.forEach(n => { const k = this.keys[n.midi]; if (k) { k.classList.add('n' + n.hand); k.firstChild.textContent = n.finger; } }); }
-  /* two drawn hands: fingertips sit on the keys, the ones to use are filled in */
-  hands(list) {
+  /* the hands: fingertips sit on the keys, the ones to use are coloured in */
+  hands(list, e = 62) {
     const svg = this.el.querySelector('.hand'); if (!svg) return; const W = this.el.clientWidth, H = this.el.querySelector('.keys').clientHeight; if (!list || !W) { svg.innerHTML = ''; return; }
-    const kw = W / this.n, th = clamp(kw * .62, 9, 26); let s = '';
+    const kw = W / this.n; let s = '';
     list.forEach(({ hand, notes, soft }) => {
-      if (!notes.length) return; const d = hand === 'R' ? 1 : -1, known = {};
-      notes.forEach(n => { known[n.finger] = (keyPos(n.midi) - this.a + .5); });
-      const fs = Object.keys(known).map(Number).sort(), tip = {};
+      if (!notes.length) return; const d = hand === 'R' ? 1 : -1, known = {}; notes.forEach(n => { known[n.finger] = keyPos(n.midi) - this.a + .5; });
+      const fs = Object.keys(known).map(Number).sort(), tip = [0];
       for (let f = 1; f <= 5; f++) {
-        if (known[f] != null) { tip[f] = known[f]; continue; }
-        const lo = fs.filter(z => z < f).pop(), hi = fs.find(z => z > f);
-        tip[f] = lo && hi ? known[lo] + (known[hi] - known[lo]) * (f - lo) / (hi - lo) : lo ? known[lo] + d * (f - lo) * .95 : known[hi] - d * (hi - f) * .95;
+        const lo = fs.filter(z => z < f).pop(), hi = fs.find(z => z > f), n = notes.find(z => z.finger === f), x = known[f] != null ? known[f] : lo && hi ? known[lo] + (known[hi] - known[lo]) * (f - lo) / (hi - lo) : lo ? known[lo] + d * (f - lo) * .95 : known[hi] - d * (hi - f) * .95;
+        tip.push([x * kw, n && isBlack(n.midi) ? H * .5 : Math.min(H * .97, H * [0, .93, .8, .75, .8, .89][f] + Math.min(kw, e * .62) * .39)]);
       }
-      const X = f => tip[f] * kw, cx = (X(2) + X(4)) / 2, py = H + 46, col = `var(--${hand})`;
-      const Y = f => { const n = notes.find(z => z.finger === f); return n ? H * (isBlack(n.midi) ? .5 : .86) : H * [0, .97, .92, .9, .92, .96][f]; };
-      const span = Math.min(kw * 3.4, 110), kn = f => cx + (X(f) - cx) * .55 + (f === 1 ? -d * span * .12 : 0);
-      const line = (f, w, c) => `<path d="M${kn(f)} ${py - (f === 1 ? -14 : 4)}Q${(kn(f) + X(f) * 2) / 3} ${(py + Y(f)) / 2} ${X(f)} ${Y(f)}" stroke="${c}" stroke-width="${w}" fill="none" stroke-linecap="round"/>`;
-      const palm = (g, c) => `<rect x="${Math.min(kn(1), kn(5)) - th * .5 - g}" y="${py - 14 - g}" width="${Math.abs(kn(5) - kn(1)) + th + 2 * g}" height="80" rx="${th * .9}" fill="${c}"/>`;
-      const F = [1, 2, 3, 4, 5]; s += `<g opacity="${soft ? .45 : .9}">` + palm(1.6, col) + F.map(f => line(f, th + 3.2, col)).join('') + palm(0, '#fff') + F.map(f => line(f, th, '#fff')).join('');
-      F.forEach(f => { const on = known[f] != null && !soft; s += `<circle cx="${X(f)}" cy="${Y(f)}" r="${th * .5 + (on ? 2 : -1)}" fill="${on ? col : '#fff'}"/><text x="${X(f)}" y="${Y(f)}" dy=".36em" text-anchor="middle" font-size="${th * .72}" font-weight="800" fill="${on ? '#fff' : col}">${f}</text>`; });
-      s += '</g>';
+      s += handArt({ d, tip, gap: Math.min(kw, e * .62), y0: H, e, on: new Set(soft ? [] : fs), col: `var(--${hand})`, faint: soft });
     });
-    svg.setAttribute('viewBox', `0 0 ${W} ${H + 62}`); svg.innerHTML = s;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H + e}`); svg.innerHTML = s;
   }
 }
 
@@ -95,6 +86,13 @@ function list() {
 }
 
 /* ---------- player ---------- */
+/* fold the controls away. Small screens start folded, big ones remember what you chose */
+function fold(v) {
+  const s = P.small = innerWidth <= 740 || innerHeight <= 560; if (v != null) { P.slim = v; if (!s) { SET.slim = v; save(); } }
+  const pl = $('#play'), flat = innerHeight <= 480; pl.classList.toggle('small', s); pl.classList.toggle('slim', !!P.slim); pl.classList.toggle('flat', flat); pl.classList.toggle('noBeat', !SET.flash);
+  if (flat && P.slim) $('#bar').insertBefore($('#sayRow'), $('#micBtn')); else pl.insertBefore($('#sayRow'), $('#stage'));
+  const b = $('#menuBtn'); b.textContent = P.slim ? 'Menu' : s ? 'Close' : 'Hide menu'; b.setAttribute('aria-expanded', !P.slim); if (P.score && !pl.hidden && v != null) layout();
+}
 const P = { score: null, running: false, mode: 'wait', hands: 'B', speed: 1, a: 0, b: 0 };
 const kb = new Keyboard($('#kb'), m => press(m, 'touch'), release), heroKb = new Keyboard($('#heroKb'), m => { Sound.start(); Sound.note(m, 0, 2); heroKb.flash(m, 'down', 300); }, () => {});
 const say = (t, c = '') => { const e = $('#say'); if (e.textContent !== t) e.textContent = t; e.className = c; };
@@ -111,8 +109,8 @@ function open(id) {
   $('#hands').hidden = !P.two; seg($('#hands'), [['R', 'Right hand'], ['L', 'Left hand'], ['B', 'Both']], P.hands, v => { stopPlay(); P.hands = v; keep({ hands: v }); draw(); });
   seg($('#help'), [['lots', 'Lots of help'], ['some', 'Some'], ['none', 'None']], helpLevel(), v => {
     Object.assign(SET, { lots: { letters: 'all', keys: 'on', fingers: true, hand: true, keyNames: true }, some: { letters: 'fade', keys: 'stuck', fingers: true, hand: true, keyNames: true }, none: { letters: 'off', keys: 'off', fingers: false, hand: false, keyNames: false } }[v]); save(); options(); layout(); });
-  $('#speed').value = Math.round(P.speed * 100); $('#from').value = 1; $('#to').value = $('#to').max = $('#from').max = P.b + 1; showSpeed(); options(); layout();
-  $('#tweak').hidden = !song.src; $('#adj').hidden = !song.src || !song.fresh; $('#tweak').setAttribute('aria-expanded', !$('#adj').hidden); if (song.src) adjust();
+  fold(); P.slim = P.small ? !song.fresh : SET.slim; fold(); $('#speed').value = Math.round(P.speed * 100); $('#from').value = 1; $('#to').value = $('#to').max = $('#from').max = P.b + 1; showSpeed(); options(); layout();
+  if (P.song.fresh) layout(); $('#tweak').hidden = !song.src; $('#adj').hidden = !song.src || !song.fresh; $('#tweak').setAttribute('aria-expanded', !$('#adj').hidden); if (song.src) adjust();
   if (song.lesson) lessonBox(song); say(song.src && song.fresh ? 'Here it is. Press Listen then Start to hear it, and adjust anything below the buttons.' : MODE_SAY[P.mode]); delete song.fresh;
 }
 const keep = o => { DB.songs[P.song.id] = { ...DB.songs[P.song.id], ...o }; save(); };
@@ -122,18 +120,23 @@ const clickUnit = m => m[1] === 8 ? (m[0] % 3 === 0 && m[0] > 3 ? 1.5 : .5) : m[
 
 function options() {
   const c = (k, t) => `<label><input type="checkbox" id="o-${k}" data-k="${k}" ${SET[k] ? 'checked' : ''}>${t}</label>`, s = (k, t, o) => `<label>${t}<select id="o-${k}" data-k="${k}">${o.map(([v, l]) => `<option value="${v}" ${String(SET[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  $('#opts').innerHTML = s('letters', 'Letters in the notes', [['all', 'On every note'], ['fade', 'Fade as I learn them'], ['off', 'Off']]) + s('names', 'Note names', [['abc', 'A B C'], ['doremi', 'Do Ré Mi']]) + s('keys', 'Light up the next key', [['on', 'Always'], ['stuck', 'When I get stuck'], ['off', 'Never']]) + s('view', 'Show', [['sheet', 'Sheet music'], ['fall', 'Falling notes'], ['both', 'Both']]) + s('size', 'Music size', [[10, 'Small'], [14, 'Medium'], [18, 'Large'], [22, 'Extra large']]) + c('fingers', 'Finger numbers') + c('hand', 'Picture of the hands') + c('keyNames', 'Names on the keys') + c('metro', 'Metronome') + c('backing', 'App plays the other hand') + c('phones', "I'm wearing headphones");
+  $('#opts').innerHTML = s('letters', 'Letters in the notes', [['all', 'On every note'], ['fade', 'Fade as I learn them'], ['off', 'Off']]) + s('names', 'Note names', [['abc', 'A B C'], ['doremi', 'Do Ré Mi']]) + s('keys', 'Light up the next key', [['on', 'Always'], ['stuck', 'When I get stuck'], ['off', 'Never']]) + s('view', 'Show', [['sheet', 'Sheet music'], ['fall', 'Falling notes'], ['both', 'Both']]) + s('size', 'Music size', [[10, 'Small'], [14, 'Medium'], [18, 'Large'], [22, 'Extra large']]) + s('piano', 'Piano on the screen', [['big', 'Normal'], ['small', 'Small'], ['off', 'Hidden']]) + s('hand', 'Picture of the hands', [['true', 'On the keys'], ['side', 'Beside the music'], ['false', 'Off']]) + c('fingers', 'Finger numbers') + c('keyNames', 'Names on the keys') + c('metro', 'Metronome') + c('backing', 'App plays the other hand') + c('phones', "I'm wearing headphones");
   [...$('#help').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.v === helpLevel()));
 }
 function layout() {
   const v = SET.view; $('#stage').className = v; $('#sheet').hidden = v === 'fall'; $('#fall').hidden = v === 'sheet';
   const sc = P.score, ms = sc.steps.flatMap(s => s.notes.map(n => n.midi)), W = innerWidth, H = innerHeight;
-  $('#kb').style.setProperty('--kh', clamp(H * .19, 74, 170) + 'px'); $('#kb').className = 'kb' + (SET.keyNames ? ' names' : '') + (SET.fingers ? ' fgk' : '') + (SET.hand && H > 520 ? ' withHand' : '');
-  kb.range(Math.min(...ms), Math.max(...ms), W > 900 ? 22 : W > 560 ? 15 : 10); draw();
+  const lo = SET.piano === 'small', off = SET.piano === 'off', side = SET.hand && (SET.hand === 'side' || off || H <= 520) && W > 330, keys = SET.hand && !side;
+  $('#kbCase').hidden = off; $('#kb').style.setProperty('--kh', clamp(H * (lo ? .12 : .19), lo ? 54 : 70, lo ? 110 : 170) + 'px'); $('#kb').className = 'kb' + (SET.keyNames ? ' names' : '') + (SET.fingers ? ' fgk' : '') + (keys ? ' withHand' : '');
+  kb.range(Math.min(...ms), Math.max(...ms), W > 900 ? 22 : W > 560 ? 15 : 10); P.he = clamp(W / kb.n * 1.9, 56, Math.min(108, H * .12)); $('#kb').style.setProperty('--he', P.he + 'px');
+  $('#chart').hidden = !side; draw();
 }
 function draw() {
-  const sc = P.score; if (!sc) return; const w = Math.max(280, Math.min(1500, $('#stage').clientWidth - 24)), sp = clamp(+SET.size * (w < 560 ? .82 : 1), 7.5, 22);
-  P.eng = engrave(sc, w, sp, { names: SET.names }); $('#sheet').innerHTML = P.eng.svg; P.svg = $('#sheet svg');
+  const sc = P.score; if (!sc) return; const w = Math.max(200, Math.min(1500, $('#sheet').clientWidth - 24 || $('#stage').clientWidth - 24)); let sp = clamp(+SET.size * (w < 560 ? .82 : 1), 7.5, 22);
+  P.eng = engrave(sc, w, sp, { names: SET.names });
+  /* on a small screen, shrink a little so a whole line can always be seen */
+  const room = $('#sheet').clientHeight - 8; if (room > 120 && P.eng.sysH > room && sp > 6.4) { sp = Math.max(6.4, sp * room / P.eng.sysH); P.eng = engrave(sc, w, sp, { names: SET.names }); }
+  $('#sheet').innerHTML = P.eng.svg; P.svg = $('#sheet svg');
   P.svg.classList.toggle('fgOn', SET.fingers); P.el = {}; P.svg.querySelectorAll('.n').forEach(g => { P.el[g.dataset.n] = g; }); P.all = new Map(); sc.steps.forEach(s => s.notes.forEach(n => P.all.set(`${n.ev.id}-${n.ev.notes.indexOf(n)}`, n)));
   if (P.two && P.hands !== 'B') P.svg.querySelectorAll('.ev.' + (P.hands === 'R' ? 'L' : 'R')).forEach(e => e.classList.add('dim'));
   sc.steps.forEach(s => s.notes.forEach(n => { if (n.res) paint(n); })); labels(); shade(); if (!P.running) reset(); else if (P.mode === 'wait') target(true);
@@ -165,27 +168,27 @@ function reset() {
 /* light the keys and place the hands */
 function guide(st, lit) {
   kb.next(lit && st ? st.notes : []);
-  if (!$('#kb').classList.contains('withHand')) { kb.hands(null); return; }
   const i = P.act.indexOf(st), hs = P.hands === 'B' ? ['L', 'R'] : [P.hands];
-  kb.hands(hs.map(h => { const now = st.notes.filter(n => n.hand === h); if (now.length) return { hand: h, notes: now, soft: !lit && SET.keys !== 'on' };
-    const nx = P.act.slice(i).find(s => s.notes.some(n => n.hand === h)) || [...P.act.slice(0, i)].reverse().find(s => s.notes.some(n => n.hand === h)); return { hand: h, notes: nx ? nx.notes.filter(n => n.hand === h) : [], soft: true }; }));
+  const list = hs.map(h => { const now = st.notes.filter(n => n.hand === h); if (now.length) return { hand: h, notes: now, soft: !lit && SET.keys !== 'on' };
+    const nx = P.act.slice(i).find(s => s.notes.some(n => n.hand === h)) || [...P.act.slice(0, i)].reverse().find(s => s.notes.some(n => n.hand === h)); return { hand: h, notes: nx ? nx.notes.filter(n => n.hand === h) : [], soft: true }; });
+  kb.hands($('#kb').classList.contains('withHand') ? list : null, P.he); if (!$('#chart').hidden) $('#chart').innerHTML = list.map(z => handChart(z.hand, new Set(z.soft ? [] : z.notes.map(n => n.finger).sort()))).join('');
 }
 
 function start() {
   Sound.start(); if (P.running) { stopPlay(); say(P.mode === 'time' ? 'Stopped. Press Start to go again from the first bar.' : 'Stopped.'); reset(); return; }
   P.act = pickSteps(); if (!P.act.length) { say('There is nothing for that hand in those bars.', 'bad'); return; }
-  clearMarks(); P.running = true; P.sysShown = -1; $('#run').textContent = 'Stop'; P.idx = 0; P.extra = []; P.took = { hands: P.hands, whole: P.a === 0 && P.b === P.score.bars.length - 1 };
+  clearMarks(); P.running = true; P.sysShown = -1; $('#run').textContent = 'Stop'; if (P.mode !== 'wait') Metro.stop(); if (P.small && !P.slim) fold(true); P.idx = 0; P.extra = []; P.took = { hands: P.hands, whole: P.a === 0 && P.b === P.score.bars.length - 1 };
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { P.wake = w; if (!P.running) w.release(); }).catch(() => {});
   if (P.mode === 'wait') { target(); loopFrame(); return; }
   const sc = P.score, spb = 60 / (P.song.bpm * P.speed), b0 = sc.bars[P.a], pu = P.a === 0 && sc.pickup, grid = pu ? b0.t + b0.len : b0.t;
-  P.spb = spb; P.grid = grid; P.unit = clickUnit(sc.meter); P.end = sc.bars[P.b].t + sc.bars[P.b].len;
-  const from = P.mode === 'listen' ? b0.t - .5 / spb : grid - sc.full * (pu ? 2 : 1); P.beat = Math.ceil((from - grid) / P.unit - EPS); P.from = b0.t;
+  P.spb = spb; P.grid = grid; P.sub = SET.sub; P.unit = clickUnit(sc.meter) / P.sub; P.end = sc.bars[P.b].t + sc.bars[P.b].len;
+  const from = P.mode === 'listen' ? b0.t - .5 / spb : grid - sc.full * (SET.count + (pu ? 1 : 0)); P.beat = Math.ceil((from - grid) / P.unit - EPS); P.from = b0.t;
   P.t0 = performance.now() + 250 - from * spb * 1000; P.played = 0; P.back = 0;
   P.backing = P.mode === 'listen' ? P.act : P.two && P.hands !== 'B' && SET.backing && (!Mic.on || SET.phones) ? sc.steps.filter(s => s.bar >= P.a && s.bar <= P.b).map(s => ({ t: s.t, notes: s.notes.filter(n => n.hand !== P.hands) })).filter(s => s.notes.length) : [];
   P.flat = P.mode === 'time' ? P.act.flatMap(s => s.notes.map(n => ({ n, t: s.t, at: P.t0 + s.t * spb * 1000 }))) : []; P.lit = -1;
   say(P.mode === 'time' ? 'Listen to the count.' : 'Playing. Follow the yellow marker.'); loopFrame();
 }
-function stopPlay() { P.running = false; cancelAnimationFrame(P.raf); Sound.hush(); if (P.wake) { P.wake.release().catch(() => {}); P.wake = null; } $('#run').textContent = 'Start'; if (Mic.ear) Mic.ear.setExpected([]); }
+function stopPlay() { P.running = false; cancelAnimationFrame(P.raf); Sound.hush(); if (!Metro.on) beatLights(-1, 0); if (P.wake) { P.wake.release().catch(() => {}); P.wake = null; } $('#run').textContent = 'Start'; if (Mic.ear) Mic.ear.setExpected([]); }
 
 function loopFrame() {
   cancelAnimationFrame(P.raf); P.raf = requestAnimationFrame(loopFrame); if (!P.running) { cancelAnimationFrame(P.raf); return; }
@@ -193,8 +196,10 @@ function loopFrame() {
   const ms = P.spb * 1000, t = (now - P.t0) / ms, ahead = t + .12 / P.spb; P.t = t;
   while (P.beat * P.unit + P.grid <= ahead) {
     const bt = P.beat * P.unit + P.grid, inCount = bt < P.from - EPS, per = Math.round(P.score.full / P.unit), n = ((P.beat % per) + per) % per, d = (P.t0 + bt * ms - now) / 1000;
-    if (P.mode === 'time' && bt < P.end - EPS) { if (SET.metro && (inCount || !Mic.on || SET.phones)) Sound.click(n === 0, d); if (inCount) { const w = n + 1; setTimeout(() => P.running && P.t < P.from && say('Count in: ' + w), Math.max(0, d * 1000)); } }
-    if (P.mode === 'listen' && SET.metro && !inCount && bt < P.end - EPS) Sound.click(n === 0, d);
+    const main = n % P.sub === 0, lv = n === 0 && SET.accent ? 2 : main ? 1 : 0;
+    if (main && SET.flash && bt < P.end - EPS && (P.mode === 'time' || !inCount)) setTimeout(() => P.running && beatLights(n / P.sub, per / P.sub), Math.max(0, d * 1000));
+    if (P.mode === 'time' && bt < P.end - EPS) { if ((SET.metro || inCount) && (inCount || !Mic.on || SET.phones)) Sound.click(lv, d); if (inCount && main) { const w = n / P.sub + 1; setTimeout(() => P.running && P.t < P.from && say('Count in: ' + w), Math.max(0, d * 1000)); } }
+    if (P.mode === 'listen' && SET.metro && !inCount && bt < P.end - EPS) Sound.click(lv, d);
     P.beat++;
   }
   while (P.back < P.backing.length && P.backing[P.back].t <= ahead) { const s = P.backing[P.back++], d = (P.t0 + s.t * ms - now) / 1000; s.notes.forEach(n => Sound.note(n.midi, d, n.sound * P.spb * .96, P.mode === 'listen' ? .75 : .4)); }
@@ -280,7 +285,7 @@ function setBars(a, b) { stopPlay(); P.a = a; P.b = b; $('#from').value = a + 1;
 /* falling notes */
 function drawFall() {
   const c = $('#fall'); if (c.hidden || !P.score) return; const W = c.clientWidth, H = c.clientHeight, dpr = devicePixelRatio || 1; if (!W || !H) return; if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const kr = $('#kb').getBoundingClientRect(), cr = c.getBoundingClientRect(), X = m => kr.left - cr.left + kb.x(m) * kr.width, kw = kr.width / kb.n, see = SET.view === 'both' ? 4 : 6, px = H / see, t = P.t;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const cr = c.getBoundingClientRect(), kr = $('#kbCase').hidden ? cr : $('#kb').getBoundingClientRect(), X = m => kr.left - cr.left + kb.x(m) * kr.width, kw = kr.width / kb.n, see = SET.view === 'both' ? 4 : 6, px = H / see, t = P.t;
   g.strokeStyle = '#ffffff22'; for (let m = 12; m < 109; m++) if (m % 12 === 0) { const x = X(m) - kw / 2; if (x < 0 || x > W) continue; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
   P.score.bars.forEach(b => { const y = H - (b.t - t) * px; if (y > 0 && y < H) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } });
   g.textAlign = 'center'; const col = { R: '#4f9cf0', L: '#b983dd' };
@@ -301,7 +306,7 @@ Mic.onNote = e => { if (L.heard) { L.heard(e); return; } if (!SET.phones && perf
 let lvT = 0; Mic.onLevel = v => { const n = performance.now(); if (n - lvT < 60) return; lvT = n; const p = clamp(Math.sqrt(v) * 2.2, 0, 1); $('#micBtn').style.setProperty('--lv', p); if (L.level) L.level(p); };
 MidiIn.onNote = e => press(e.midi, 'midi', e.time, e.vel); MidiIn.onOff = release; MidiIn.onChange = () => { micLabel(); if (L.midi) L.midi(); };
 Mic.onStop = micLabel;
-function micLabel() { const b = $('#micBtn'); b.classList.toggle('on', Mic.on || MidiIn.on); const s = innerWidth < 860; b.setAttribute('aria-label', 'Set up listening'); b.textContent = Mic.on ? (s ? 'Mic on' : 'Listening') : MidiIn.on ? (s ? 'Piano on' : 'Keyboard connected') : s ? 'Set up' : 'Set up listening'; }
+function micLabel() { const b = $('#micBtn'); b.classList.toggle('on', Mic.on || MidiIn.on); $('#menuBtn').classList.toggle('mic', Mic.on || MidiIn.on); const s = innerWidth < 860; b.setAttribute('aria-label', 'Set up listening'); b.textContent = Mic.on ? (s ? 'Mic on' : 'Listening') : MidiIn.on ? (s ? 'Piano on' : 'Keyboard connected') : s ? 'Set up' : 'Set up listening'; }
 const TYPE = 'awsedftgyhujkolp;'; addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' || e.ctrlKey || e.metaKey || e.altKey || $('#dlg').open || !$('#home').hidden) return;
   if (e.key === ' ' && !$('#play').hidden) { e.preventDefault(); if (!e.repeat) start(); return; } if (e.key === 'Escape') { home(); return; }
@@ -425,15 +430,16 @@ function answer(midi, src, letter) {
 $('#home').addEventListener('click', e => { const b = e.target.closest('[data-id]'), r = e.target.closest('[data-rm]'); if (b) open(b.dataset.id); if (r) { const s = byId(r.dataset.rm); box(`<h2>Remove this song?</h2><p>${esc(s.title)} and its stars will be gone from this device.</p><div class="acts"><button class="big" data-y>Remove</button><button class="ghost">Keep it</button></div>`, x => { const c = x.target.closest('button'); if (!c) return; if ('y' in c.dataset) { DB.own = DB.own.filter(o => o.id !== s.id); delete DB.songs[s.id]; save(); list(); } $('#dlg').close(); }); } });
 $('#find').oninput = list; seg($('#lev'), [['all', 'All'], ['1', 'Easy'], ['2', '2'], ['3', '3'], ['4', 'Hard'], ['own', 'Mine']], 'all', v => { lev = v; list(); });
 $('#midiFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importMidi(f); };
-$('#toRead').onclick = reading; $('#make').onclick = () => makeBox(); $('#tweak').onclick = e => { const o = $('#adj'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); layout(); }; $('#back').onclick = $('#rBack').onclick = home; $('#run').onclick = start; $$('[data-listen]').forEach(b => { b.onclick = () => listenBox(); });
+$('#toRead').onclick = reading; $('#make').onclick = () => makeBox(); $('#tweak').onclick = e => { const o = $('#adj'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); layout(); }; $('#back').onclick = $('#rBack').onclick = home; $('#run').onclick = start; $('#menuBtn').onclick = () => fold(!P.slim); $$('.metBtn').forEach(b => { b.onclick = metroBox; }); $$('[data-listen]').forEach(b => { b.onclick = () => listenBox(); });
 $('#speed').oninput = e => { P.speed = e.target.value / 100; showSpeed(); keep({ speed: P.speed }); if (P.running && P.mode !== 'wait') { stopPlay(); reset(); say('Speed changed. Press Start.'); } };
 $('#from').onchange = $('#to').onchange = () => { const n = P.score.bars.length; let a = clamp(Math.round(+$('#from').value) || 1, 1, n), b = clamp(Math.round(+$('#to').value) || n, 1, n); if (b < a) [a, b] = [b, a]; setBars(a - 1, b - 1); };
 $('#more').onclick = e => { const o = $('#opts'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); if (P.score) { layout(); } };
-$('#opts').onchange = e => { const k = e.target.dataset.k; if (!k) return; SET[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'size' ? +e.target.value : e.target.value; save(); options(); layout(); };
+$('#opts').onchange = e => { const k = e.target.dataset.k; if (!k) return; SET[k] = e.target.type === 'checkbox' ? e.target.checked : k === 'size' ? +e.target.value : k === 'hand' ? { true: true, false: false, side: 'side' }[e.target.value] : e.target.value; save(); options(); layout(); };
 $('#sheet').addEventListener('click', e => { const g = e.target.closest('.n'); if (g && !P.running) { const n = nodeNote(g); say(explain(n)); P.pick = n; if (P.song.src) adjust(); Sound.start(); Sound.note(n.midi, 0, .8); kb.flash(n.midi, 'good', 500); } });
 $('#rBtns').onclick = e => { const b = e.target.closest('button'); if (b) answer(null, 'btn', +b.dataset.l); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && P.running) { stopPlay(); reset(); say('Paused while you were away. Press Start.'); } if (document.hidden) save(); });
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { heroSize(); micLabel(); if (P.score && !$('#play').hidden) layout(); else if (R.on) { const s = SETS[SET.read][1]; rKb.range(Math.min(...s), Math.max(...s), innerWidth > 700 ? 15 : 8); } }, 150); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { heroSize(); micLabel(); if (P.score && !$('#play').hidden) { const was = P.small; fold(); if (was !== P.small) P.slim = P.small || SET.slim; fold(); layout(); } else if (R.on) { const s = SETS[SET.read][1]; rKb.range(Math.min(...s), Math.max(...s), innerWidth > 700 ? 15 : 8); } }, 150); });
 function heroSize() { $('#heroKb').style.setProperty('--kh', clamp(innerWidth * .15, 100, 210) + 'px'); heroKb.range(48, innerWidth > 900 ? 84 : 67, innerWidth > 900 ? 22 : 11); $('#heroKb').className = 'kb names'; }
 heroSize(); micLabel(); home();
+if (document.fullscreenEnabled) { const f = $('#full'); f.hidden = false; f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); if (P.small) fold(true); }; document.addEventListener('fullscreenchange', () => { f.ariaLabel = f.title = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }); }
 if ('serviceWorker' in navigator && /^http/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});

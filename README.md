@@ -13,6 +13,14 @@ A standalone app for learning piano and reading music. It listens to you play an
 
 A digital piano on a cable or Bluetooth is exact. The microphone is very good but not perfect. In tests with recorded grand piano notes mixed into every song it heard 94 to 99 in 100 notes depending on the conditions, with 1 to 3 in 100 false. If you leave one note out of a chord, about 1 time in 10 it won't notice. Notes an octave apart played together can't always be split, so the app gives you the benefit of the doubt. Phones, room noise and older pianos will vary.
 
+## Metronome
+
+On the home page, and beside Start in every song. 30 to 240 beats a minute, tap to set the speed, 1 to 12 beats in a bar, in between clicks, three sounds, lights, and it can get faster as you go. Close the box and it keeps running. While the microphone is judging your playing it goes silent and only shows the beat, unless you tick I'm wearing headphones.
+
+## Small screens
+
+The controls fold away under Menu, and fold again when you press Start. The music shrinks if it has to, so a whole line always shows. In Options you can make the on screen piano smaller or hide it, and put the picture of the hands beside the music. Turn the phone sideways and that happens by itself. Full screen is in the menu where the browser allows it, which iPhones don't.
+
 ## Turning a song into sheet music
 
 On the home page press Turn a song into sheet music. Three ways in:
