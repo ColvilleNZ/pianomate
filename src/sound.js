@@ -56,11 +56,11 @@ async function tapStream(stream, fn) {
 /* Microphone: hands raw sound to PianoEar and turns its answers into clock times. Nothing is recorded or sent. */
 const Mic = {
   on: false, ear: null, onNote: () => {}, onLevel: () => {},
-  async start(cents) {
+  async start(cents, tuned) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     Sound.start(); const ctx = Sound.ctx; await ctx.resume();
-    this.stream = stream; this.ear = new PianoEar(ctx.sampleRate, { cents });
+    this.stream = stream; this.ear = new PianoEar(ctx.sampleRate, { cents, tuned }); this.ear.onTune = T => this.onTune && this.onTune(T);
     this.lag = []; this.li = 0; const sr = ctx.sampleRate;
     const feed = b => {
       const now = performance.now(); /* line the sound up with the clock, using the promptest block of the last second or so */

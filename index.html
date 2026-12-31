@@ -1351,11 +1351,19 @@ class FFT {
   }
 }
 
+/* Tells a struck string from a voice. Learned from thousands of notes on a recorded piano with people talking
+   over the top, tested on voices it had never heard. Above 0 means more likely a piano. */
+const EARS = {"mu":[0.974,3.0724,2.7185,2.0643,-0.1955,1.6775,0.061,1.9718,-1.9827,-0.3516,-0.0389,1.3625,3.3035],"sd":[0.9553,0.9218,0.9724,1.6396,0.8137,1.2823,0.6823,2.1185,1.5875,0.7798,0.7426,0.6911,1.2701],"a":[[0.013,-0.099,0.411,0.339,0.148,0.106,0.118,-0.274,-0.116,0.659,1.476,-0.26,-0.154],[-1.048,-0.525,-0.89,-0.185,0.701,-0.593,-0.284,-0.082,-0.104,0.165,0.972,0.192,-0.101],[-0.136,-0.259,-0.38,-0.129,-1.146,0.311,-0.554,0.125,-0.442,-0.352,-0.443,0.337,0.214],[0.328,-0.119,-0.269,-0.3,0.199,-0.754,0.147,0.263,0.986,0.433,0.759,0.357,0.063],[0.119,0.139,-0.16,0.061,-0.529,-0.376,-0.092,-0.177,-1.009,0.929,1.093,-0.362,-0.18],[-0.875,0.073,0.645,-0.133,0.058,-1.49,-0.161,0.19,0.202,-0.185,0.823,0.178,0.082],[-0.956,-0.445,-0.787,-0.883,0.252,-0.036,-0.088,-0.011,0.401,0.105,-0.41,0.098,0.498],[0.038,-0.063,-0.587,-0.109,0.259,0.057,0.033,0.234,0.692,0.441,3.339,0.01,0.106],[-0.066,-0.522,0.197,-0.41,0.584,-0.19,-0.078,0.48,0.513,0.756,-1.657,0.212,-0.203],[0.513,-0.919,-0.147,-0.675,0.893,-0.28,-0.155,-0.114,-0.725,-0.449,-0.423,0.441,0.03],[-0.594,-0.847,-0.247,-0.179,-0.4,-0.444,0.315,0.55,0.376,0.292,-0.34,0.139,-0.262],[0.456,0.173,-0.159,0.283,-0.952,0.446,0.966,-0.528,0.096,-0.665,-0.115,-0.331,-0.092],[-0.167,-0.022,0.014,-0.746,2.136,-0.437,0.064,0.171,0.144,0.073,0.205,0.036,-0.037],[-0.915,-0.75,0.02,-0.401,0.859,0.361,-0.038,-0.255,-0.2,0.743,-1.103,0.46,-0.081],[-0.416,-0.031,0.147,-1.64,-1.709,0.081,-0.0,0.45,-0.085,-0.423,0.281,-0.177,0.01],[-0.129,0.199,-0.185,-0.082,0.053,0.165,0.024,0.171,0.909,1.146,-2.538,-0.104,0.022],[0.508,0.684,-0.058,0.042,0.104,-0.544,1.353,0.204,0.308,-0.391,-0.731,-0.059,-0.206],[0.359,0.016,-0.088,-0.334,-0.272,0.328,-0.012,0.438,-0.603,1.296,-0.606,0.017,-1.525]],"b":[-1.885,-1.276,1.983,0.902,0.148,-1.274,-1.071,0.928,-3.182,-0.773,-1.6,0.13,-1.02,0.498,-1.436,-1.655,1.091,1.186],"c":[1.414,1.323,-1.86,2.108,-1.457,-1.732,1.286,-2.385,2.287,-1.383,1.184,-0.934,-1.943,1.877,-2.633,-2.979,-0.973,-1.364],"d":-2.729};
+function pianoLike(t) {
+  const c = (v, m) => Math.max(-m, Math.min(m, v)), x = [Math.min(Math.abs(t[0]), 80) / 20, Math.log1p(t[1]), Math.log1p(t[2]), c(t[3], 7), c(t[4], 3), c(t[5], 5), c(t[6], 2), c(t[7], 8), c(t[8], 7), c(t[9], 5), (t[10] - 60) / 12, c(t[11], 4), Math.log1p(Math.abs(t[12]))].map((v, i) => (v - EARS.mu[i]) / EARS.sd[i]);
+  return EARS.d + EARS.a.reduce((s, w, i) => s + EARS.c[i] * Math.tanh(EARS.b[i] + w.reduce((p, v, j) => p + v * x[j], 0)), 0);
+}
+
 const midiFreq = m => 440 * Math.pow(2, (m - 69) / 12);
 
 class PianoEar {
   constructor(sampleRate, opts = {}) {
-    this.sr = sampleRate; this.cents = opts.cents || 0; this.gate = opts.gate || 0.004;
+    this.sr = sampleRate; this.cents = opts.cents || 0; this.tuned = opts.tuned || { all: 0, n: 0, keys: {} }; this.recent = []; this.talk = 0; this.sureAt = -9; this.hist = {}; this.heardAt = {}; this.gate = opts.gate || 0.004;
     this.hop = 512; this.size = 1 << 16; this.buf = new Float32Array(this.size); this.n = 0; this.nextHop = 2048;
     this.f1 = new FFT(2048); this.f2 = new FFT(16384);
     this.prev = [new Float32Array(1024), new Float32Array(1024), new Float32Array(1024)]; this.flux = [];
@@ -1389,13 +1397,33 @@ class PianoEar {
       const at = n - this.hop - 1300;
       if (peak && at - this.lastOn > 0.055 * this.sr) {
         if (this.pending) this.analyse(n - this.pending.at);
-        this.loud = Math.max(this.loud, p); this.lastOn = at; this.pending = { at, prevAt: this.pending ? this.pending.at : null };
+        this.loud = Math.max(this.loud, p); this.lastOn = at; this.hit = p; this.calm = med; this.pending = { at, prevAt: this.pending ? this.pending.at : null };
         this.onStrike(at / this.sr);
       }
     }
     if (this.pending) {
       const low = this.expected.some(x => x < 52), need = low ? 6144 : 4096;
       if (n - this.pending.at >= need * this.sr / 44100) this.analyse(n - this.pending.at);
+    }
+    if (this.expected.length && this.level > this.gate) this.watch();
+  }
+  /* a note that sits on another one's overtones needs a lot more proof, or a key left out of a chord would get ticked */
+  hides(m, others) { return others.some(q => [12, 19, 24, 28, 31].includes(m - q)) ? 4 : others.length ? 1 : 0; }
+  /* no piano for a few seconds but plenty of talking: ask for better proof before believing a note */
+  doubt(at) { return 4.5 * this.talk * Math.max(0, Math.min(1, (at / this.sr - this.sureAt - 2) / 2)); }
+  /* Loud talking can hide the moment of a strike. So also watch the exact pitches the music is waiting for. */
+  tone(hz, from, L) { const k = 6 * Math.PI * hz / this.sr, c = Math.cos(k), d = Math.sin(k); let x = 1, y = 0, a = 0, b = 0; for (let i = 0; i < L; i += 3) { const v = this.at(from + i) * this.han(i, L); a += v * x; b += v * y; const t = x * c - y * d; y = x * d + y * c; x = t; } return Math.hypot(a, b) / L * 12; }
+  watch() {
+    const L = Math.round(2048 * this.sr / 44100), lag = Math.round(5632 / this.hop * this.sr / 44100), hops = Math.round(L / this.hop);
+    for (const m of this.expected.slice(0, 5)) {
+      const f = midiFreq(m) * Math.pow(2, (this.cents + this.offset(m)) / 1200), w = this.hist[m] || (this.hist[m] = { n: 0, a: [] }); if (w.n !== this.n - this.hop) w.a = []; w.n = this.n;
+      w.a.push([1, 2, 3].reduce((q, h) => q + Math.sqrt(this.tone(f * h * Math.sqrt(1 + .0004 * h * h), this.n - L, L)), 0)); if (w.a.length > lag + hops + 3) w.a.shift();
+      const N = w.a.length; if (N < lag + hops + 2 || this.n / this.sr - (this.heardAt[m] || -9) < .3) continue;
+      /* how much louder this key is just after each moment than just before it */
+      const up = i => w.a[i] / (w.a[i - hops - 1] + .004), i = N - 1 - lag + hops, here = up(i); if (here < 1.3 || here < up(i - 1) || here < up(i + 1)) continue;
+      const at = this.n - lag * this.hop, len = Math.round(5632 * this.sr / 44100); this.hit ??= 0; this.calm ??= 0;
+      const t = this.traits(m, at, len), v = pianoLike(this.shift(t, this.offset(m))); if (this.onWatch) this.onWatch(m, v, at / this.sr);
+      if (v > .5 + this.doubt(at) * .6 + this.hides(m, Object.keys(this.heardAt).filter(q => Math.abs(this.heardAt[q] - at / this.sr) < .15))) { this.heardAt[m] = at / this.sr; if (v > 1.5) this.sureAt = at / this.sr; this.onNote({ midi: m, t: at / this.sr, cents: t[0], strength: .5 }); }
     }
   }
   analyse(have) {
@@ -1412,8 +1440,51 @@ class PianoEar {
     /* a key being let go also disturbs the sound: a real strike makes that note louder than it was */
     const tune = Math.pow(2, this.cents / 1200), sum = (S, m) => [1, 2, 3].reduce((a, h) => a + this.peak(S, midiFreq(m) * tune * h, .025).v, 0);
     const got = this.identify(D, len).filter(g => sum(this.post, g.midi) > sum(this.pre, g.midi) * 1.05);
-    for (const g of got) this.onNote({ midi: g.midi, t: at / this.sr, cents: g.cents, strength: g.s });
+    if (this.onCand) { for (const m of this.expected) if (!got.some(g => g.midi === m)) this.onCand(m, this.traits(m, at, len), at / this.sr, true); got.forEach(g => this.onCand(g.midi, this.traits(g.midi, at, len), at / this.sr, false)); }
+    /* keep the piano, drop the voices. What the music expects needs less proof than a surprise, and surprises need more when people are talking */
+    const out = [];
+    for (const g of got) {
+      const t = this.traits(g.midi, at, len), off = this.offset(g.midi), exp = this.expected.includes(g.midi); let v = pianoLike(this.shift(t, off));
+      if (this.tuned.n < 6) v = Math.max(v, pianoLike(this.shift(t, t[0])) - .5);   /* not tuned to this piano yet, so don't judge the pitch */
+      if (v > (exp ? -2.2 + this.doubt(at) : -1 + 2.5 * this.talk)) { out.push({ ...g, sure: v }); if (v > 1.5) this.sureAt = at / this.sr; }
+      if (exp || !this.expected.length) this.learnTune(g.midi, t);
+      if (!exp) this.talk = this.talk * .8 + (v < 0 ? .2 : 0);
+    }
+    for (const m of this.expected) if (!out.some(g => g.midi === m) && sum(this.post, m) > sum(this.pre, m) * 1.05) { const t = this.traits(m, at, len), v = pianoLike(this.shift(t, this.offset(m))); if (v > 1 + this.doubt(at) * .5 + this.hides(m, out.map(g => g.midi))) out.push({ midi: m, s: .5, cents: t[0], sure: v }); }
+    for (const g of out) { this.heardAt[g.midi] = at / this.sr; this.onNote({ midi: g.midi, t: at / this.sr, cents: g.cents, strength: g.s }); }
   }
+  /* Tuning. Steady, certain notes show how far this piano is from standard, as a whole and key by key. */
+  offset(m) { const k = this.tuned.keys[m]; return this.tuned.all + (k ? k[1] * k[0] / (k[0] + 3) : 0); }
+  retune() { this.tuned = { all: 0, n: 0, keys: {} }; this.recent = []; }
+  shift(t, off) { const u = t.slice(); u[0] -= off; u[12] -= off; return u; }
+  learnTune(m, t) {
+    if (t[1] > 9 || t[2] > 12 || Math.abs(t[0]) > 60 || pianoLike(this.shift(t, t[0])) < 2.5) return;
+    const T = this.tuned, R = this.recent; R.push(t[0]); if (R.length > 16) R.shift();
+    const s = [...R].sort((a, b) => a - b), mid = s[s.length >> 1]; if (R.length < 6 || s[Math.floor(s.length * .75)] - s[Math.floor(s.length * .25)] > 22) return;
+    if (T.n >= 6 && R.length > 7 && Math.abs(mid - T.all) > 15) { T.n = 0; T.keys = {}; }   /* a different piano */
+    T.all = T.n < 6 ? mid : T.all + (mid - T.all) * .08; T.n = Math.min(999, T.n + (T.n ? 1 : 6));
+    const k = T.keys[m] || (T.keys[m] = [0, 0]), d = Math.max(-25, Math.min(25, t[0] - T.all)); k[0] = Math.min(12, k[0] + 1); k[1] += (d - k[1]) / k[0];
+    if (this.onTune) this.onTune(T);
+  }
+  /* What a sound is like at one key's harmonics. A struck string starts all at once, holds a dead steady
+     pitch and then fades. A voice slides, swells, and sits between the keys. */
+  traits(m, at, len) {
+    const L = Math.round(2048 * this.sr / 44100), hop = Math.round(341 * this.sr / 44100), J = Math.max(3, Math.min(13, Math.floor((len - L) / hop) + 1)), f = midiFreq(m) * Math.pow(2, this.cents / 1200), k = 2 * Math.PI / this.sr;
+    const look = (hz, from) => { let a = 0, b = 0; const c = Math.cos(2 * k * hz), d = Math.sin(2 * k * hz); let x = 1, y = 0; for (let i = 0; i < L; i += 2) { const v = this.at(from + i) * this.han(i, L); a += v * x; b -= v * y; const t = x * c - y * d; y = x * d + y * c; x = t; } return [a / L * 8, b / L * 8]; };
+    let W = 0, off = 0, jit = 0, rise = 0, fade = 0, between = 0, on = 0, pw = 0, pre0 = 0; const devs = [], ws = [], amps = [];
+    for (let h = 1; h <= 6; h++) {
+      const hz = f * h * Math.sqrt(1 + .0004 * h * h); if (hz > 4500) break;
+      const c = []; for (let j = 0; j < J; j++) c.push(look(hz, at + j * hop)); const a = c.map(z => Math.hypot(z[0], z[1])), mean = a.reduce((p, q) => p + q) / J, w = Math.sqrt(mean) + 1e-9;
+      const p1 = look(hz, at - L - Math.round(.004 * this.sr)), pre = Math.hypot(p1[0], p1[1]), q = look(hz + f / 2, at + ((J / 2) | 0) * hop);
+      const d = []; for (let j = 2; j < J; j++) { const u = c[j - 1], v = c[j]; let ph = Math.atan2(v[1] * u[0] - v[0] * u[1], v[0] * u[0] + v[1] * u[1]); /* look() restarts its own phase each time, so put the hop back */ ph -= 2 * Math.PI * ((hz * hop / this.sr) % 1); ph -= 2 * Math.PI * Math.round(ph / (2 * Math.PI)); d.push(1200 * Math.log2(Math.max(.5, 1 + ph / (2 * Math.PI) * this.sr / hop / hz))); }
+      const md = d.reduce((x, y) => x + y, 0) / d.length, sd = Math.sqrt(d.reduce((x, y) => x + (y - md) ** 2, 0) / d.length);
+      W += w; off += w * md; jit += w * Math.min(sd, 150); devs.push(md); ws.push(w); amps.push(mean); rise += w * Math.log((mean + 1e-6) / (pre + 1e-6)); fade += w * Math.log((a[J - 1] + 1e-6) / (a[Math.min(2, J - 2)] + 1e-6)); between += w * Math.log((mean + 1e-6) / (Math.hypot(q[0], q[1]) + 1e-6)); if (h === 1) { on = Math.log((a[2] + 1e-6) / (a[0] + 1e-6)); pre0 = Math.log((mean + 1e-6) / (pre + 1e-6)); }
+      pw += mean * mean;
+    }
+    off /= W; const spread = devs.reduce((p, d, i) => p + ws[i] * Math.min(150, Math.abs(d - off)), 0) / W; let e = 0; for (let i = 0; i < J * hop + L - hop; i++) e += this.at(at + i) ** 2; e /= J * hop + L - hop;
+    return [off, jit / W, spread, rise / W, fade / W, between / W, on, pre0, Math.log(pw / 2 / (e + 1e-9) + 1e-3), Math.log(amps[0] / (Math.max(...amps) + 1e-9) + 1e-3), m, Math.log(this.hit / (this.calm + .05)), devs[0], Math.log(this.top + 1e-6)];
+  }
+  han(i, L) { if (!this.hw || this.hw.length !== L) { this.hw = new Float32Array(L); for (let j = 0; j < L; j++) this.hw[j] = .5 - .5 * Math.cos(2 * Math.PI * j / L); } return this.hw[i]; }
   peak(S, hz, tol) {
     const bin = this.sr / 16384, a = Math.max(1, Math.floor(hz * (1 - tol) / bin)), b = Math.ceil(hz * (1 + tol) / bin);
     let v = 0, k = a; for (let i = a; i <= b && i < S.length; i++) if (S[i] > v) { v = S[i]; k = i; }
@@ -1482,7 +1553,7 @@ class PianoEar {
     return out.filter(o => exp.has(o.midi) || !out.some(q => q !== o && (exp.has(q.midi) || q.s > o.s) && [12, 19, 24, 28, 31, 36].includes(Math.abs(o.midi - q.midi))));
   }
 }
-if (typeof module !== 'undefined') module.exports = { PianoEar, FFT };
+if (typeof module !== 'undefined') module.exports = { PianoEar, FFT, pianoLike };
 
 /* From "what the transcriber heard" to playable sheet music: notes, beats, bars, key and hands. */
 const FRAME = 256 / 22050;
@@ -1789,11 +1860,11 @@ async function tapStream(stream, fn) {
 /* Microphone: hands raw sound to PianoEar and turns its answers into clock times. Nothing is recorded or sent. */
 const Mic = {
   on: false, ear: null, onNote: () => {}, onLevel: () => {},
-  async start(cents) {
+  async start(cents, tuned) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('nomic');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
     Sound.start(); const ctx = Sound.ctx; await ctx.resume();
-    this.stream = stream; this.ear = new PianoEar(ctx.sampleRate, { cents });
+    this.stream = stream; this.ear = new PianoEar(ctx.sampleRate, { cents, tuned }); this.ear.onTune = T => this.onTune && this.onTune(T);
     this.lag = []; this.li = 0; const sr = ctx.sampleRate;
     const feed = b => {
       const now = performance.now(); /* line the sound up with the clock, using the promptest block of the last second or so */
@@ -2242,11 +2313,11 @@ const clickUnit = m => m[1] === 8 ? (m[0] % 3 === 0 && m[0] > 3 ? 1.5 : .5) : m[
 
 function options() {
   const c = (k, t) => `<label><input type="checkbox" id="o-${k}" data-k="${k}" ${SET[k] ? 'checked' : ''}>${t}</label>`, s = (k, t, o) => `<label>${t}<select id="o-${k}" data-k="${k}">${o.map(([v, l]) => `<option value="${v}" ${String(SET[k]) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
-  $('#opts').innerHTML = s('letters', 'Letters in the notes', [['all', 'On every note'], ['fade', 'Fade as I learn them'], ['off', 'Off']]) + s('names', 'Note names', [['abc', 'A B C'], ['doremi', 'Do Ré Mi']]) + s('keys', 'Light up the next key', [['on', 'Always'], ['stuck', 'When I get stuck'], ['off', 'Never']]) + s('view', 'Show', [['sheet', 'Sheet music'], ['fall', 'Falling notes'], ['both', 'Both']]) + s('size', 'Music size', [[10, 'Small'], [14, 'Medium'], [18, 'Large'], [22, 'Extra large']]) + s('piano', 'Piano on the screen', [['big', 'Normal'], ['small', 'Small'], ['off', 'Hidden']]) + s('hand', 'Picture of the hands', [['true', 'On the keys'], ['side', 'Beside the music'], ['false', 'Off']]) + c('fingers', 'Finger numbers') + c('keyNames', 'Names on the keys') + c('metro', 'Metronome') + c('backing', 'App plays the other hand') + c('phones', "I'm wearing headphones");
+  $('#opts').innerHTML = s('letters', 'Letters in the notes', [['all', 'On every note'], ['fade', 'Fade as I learn them'], ['off', 'Off']]) + s('names', 'Note names', [['abc', 'A B C'], ['doremi', 'Do Ré Mi']]) + s('keys', 'Light up the next key', [['on', 'Always'], ['stuck', 'When I get stuck'], ['off', 'Never']]) + s('view', 'Show', [['sheet', 'Sheet music'], ['fall', 'Falling notes'], ['lined', 'Falling, with the written note'], ['both', 'Both, one above the other']]) + s('size', 'Music size', [[10, 'Small'], [14, 'Medium'], [18, 'Large'], [22, 'Extra large']]) + s('piano', 'Piano on the screen', [['big', 'Normal'], ['small', 'Small'], ['off', 'Hidden']]) + s('hand', 'Picture of the hands', [['true', 'On the keys'], ['side', 'Beside the music'], ['false', 'Off']]) + c('fingers', 'Finger numbers') + c('keyNames', 'Names on the keys') + c('metro', 'Metronome') + c('backing', 'App plays the other hand') + c('phones', "I'm wearing headphones");
   [...$('#help').children].forEach(b => b.setAttribute('aria-pressed', b.dataset.v === helpLevel()));
 }
 function layout() {
-  const v = SET.view; $('#stage').className = v; $('#sheet').hidden = v === 'fall'; $('#fall').hidden = v === 'sheet';
+  const v = SET.view; $('#stage').className = v; $('#sheet').hidden = v === 'fall' || v === 'lined'; $('#fall').hidden = v === 'sheet';
   const sc = P.score, ms = sc.steps.flatMap(s => s.notes.map(n => n.midi)), W = innerWidth, H = innerHeight;
   const lo = SET.piano === 'small', off = SET.piano === 'off', side = SET.hand && (SET.hand === 'side' || off || H <= 520) && W > 330, keys = SET.hand && !side;
   $('#kbCase').hidden = off; $('#kb').style.setProperty('--kh', clamp(H * (lo ? .12 : .19), lo ? 54 : 70, lo ? 110 : 170) + 'px'); $('#kb').className = 'kb' + (SET.keyNames ? ' names' : '') + (SET.fingers ? ' fgk' : '') + (keys ? ' withHand' : '');
@@ -2407,13 +2478,40 @@ function setBars(a, b) { stopPlay(); P.a = a; P.b = b; $('#from').value = a + 1;
 /* falling notes */
 function drawFall() {
   const c = $('#fall'); if (c.hidden || !P.score) return; const W = c.clientWidth, H = c.clientHeight, dpr = devicePixelRatio || 1; if (!W || !H) return; if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const cr = c.getBoundingClientRect(), kr = $('#kbCase').hidden ? cr : $('#kb').getBoundingClientRect(), X = m => kr.left - cr.left + kb.x(m) * kr.width, kw = kr.width / kb.n, see = SET.view === 'both' ? 4 : 6, px = H / see, t = P.t;
+  const g = c.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); const cr = c.getBoundingClientRect(), kr = $('#kbCase').hidden ? cr : $('#kb').getBoundingClientRect(), X = m => kr.left - cr.left + kb.x(m) * kr.width, kw = kr.width / kb.n, lined = SET.view === 'lined', LN = lined ? linedSize(kw, H) : null, px = lined ? LN.px : H / (SET.view === 'both' ? 4 : 6), see = H / px + 1, t = P.t; P.lined = [];
   g.strokeStyle = '#ffffff22'; for (let m = 12; m < 109; m++) if (m % 12 === 0) { const x = X(m) - kw / 2; if (x < 0 || x > W) continue; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
   P.score.bars.forEach(b => { const y = H - (b.t - t) * px; if (y > 0 && y < H) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); } });
   g.textAlign = 'center'; const col = { R: '#4f9cf0', L: '#b983dd' };
-  P.score.steps.forEach(s => { if (s.t > t + see || s.t < t - 9) return; s.notes.forEach(n => { const off = P.two && P.hands !== 'B' && n.hand !== P.hands, w = kw * (isBlack(n.midi) ? .56 : .84), y = H - (s.t - t) * px, h = Math.max(8, n.sound * px - 3); if (y - h > H || y < 0) return;
+  P.score.steps.forEach(s => { if (s.t > t + see || s.t < t - 9) return; s.notes.forEach(n => { const off = P.two && P.hands !== 'B' && n.hand !== P.hands, w = kw * (isBlack(n.midi) ? .56 : .84), y = H - (s.t - t) * px, h = Math.max(lined ? LN.head : 8, n.sound * px - 3); if (y - h > H || y < 0) return;
     g.globalAlpha = off || s.bar < P.a || s.bar > P.b ? .25 : 1; g.fillStyle = n.res ? (n.res.s === 'ok' ? '#3fc873' : ['early', 'late', 'fixed'].includes(n.res.s) ? '#f0a03c' : '#ef4e66') : col[n.hand]; g.beginPath(); if (g.roundRect) g.roundRect(X(n.midi) - w / 2, y - h, w, h, 6); else g.rect(X(n.midi) - w / 2, y - h, w, h); g.fill();
-    g.fillStyle = '#120c09'; const fs = clamp(kw * .42, 10, 18); g.font = `800 ${fs}px Figtree,sans-serif`; let ty = y - 6; if (SET.fingers) { g.fillText(n.finger, X(n.midi), ty); ty -= fs + 2; } if (h > fs * 2.3 && (SET.letters === 'all' || (SET.letters === 'fade' && know(n) < KNOWN))) g.fillText(nm(n, false), X(n.midi), ty); g.globalAlpha = 1; }); });
+    g.fillStyle = '#120c09'; const fs = clamp(kw * .42, 10, 18); g.font = `800 ${fs}px Figtree,sans-serif`; let ty = y - 6; if (SET.fingers) { g.fillText(n.finger, X(n.midi), ty); ty -= fs + 2; } if ((lined || h > fs * 2.3) && (SET.letters === 'all' || (SET.letters === 'fade' && know(n) < KNOWN))) g.fillText(nm(n, false), X(n.midi), ty); g.globalAlpha = 1; }); });
+  if (lined) [...P.score.steps].reverse().forEach(s => { if (s.t > t + see || s.t < t - 1.2) return; for (const hand of ['L', 'R']) { const ns = s.notes.filter(n => n.hand === hand); if (ns.length) writtenNote(g, ns, X, H - (s.t - t) * px - LN.head - 3, LN.sp, W, P.two && P.hands !== 'B' && hand !== P.hands || s.bar < P.a || s.bar > P.b, col[hand]); } });
+}
+/* how big to draw the written notes, and how spread out, so one never lands on top of the next */
+function linedSize(kw, H) {
+  const sp = clamp(kw * .22, 7, 12), fs = clamp(kw * .42, 10, 18), head = (SET.fingers ? fs + 2 : 0) + (SET.letters !== 'off' ? fs + 2 : 0) + 8, st = P.score.steps, gaps = st.slice(1).map((s, i) => s.t - st[i].t).filter(v => v > .2).sort((a, b) => a - b), gap = gaps[Math.floor(gaps.length * .15)] || 1;
+  return { sp, head, px: clamp((head + 8.5 * sp) / gap, H / 5, Math.max(H / 5, H / 1.25)) };
+}
+const inkOf = {}, ink = k => inkOf[k] || (inkOf[k] = new Path2D(GLYPHS[k].d));
+/* the notes one hand strikes together, on a slip of stave. Each head sits right over its own key */
+function writtenNote(g, ns, X, bottom, sp, W, dim, color) {
+  const R = ns[0].hand === 'R', ref = R ? 38 : 26, mid = ref - 4, ev = ns[0].ev, d = ev.d, dot = [6, 3, 1.5, .75, .375].some(v => Math.abs(v - d) < .01), base = dot ? d / 1.5 : d, whole = base >= 4, open = base >= 2, rx = .8 * sp, xs = ns.map(n => X(n.midi)), ds = ns.map(n => n.dia), hiD = Math.max(...ds), loD = Math.min(...ds);
+  const up = (hiD + loD) / 2 < mid, y0 = y => bottom - 3 - (y - low) * sp / 2, stemTo = whole ? null : up ? hiD + 6.4 : loD - 6.4, low = Math.min(ref - 8, loD - 1.2, stemTo ?? 99) - .4, high = Math.max(ref, hiD + 1.2, stemTo ?? -99) + .4;
+  const acc = ns.map(n => n.alter ? n.alter === 1 ? 'sharp' : 'flat' : n.showAcc ? 'nat' : ''), a = Math.min(...xs) - rx - (acc.some(Boolean) ? 1.5 : .4) * sp - 2.5 * sp, b = Math.max(...xs) + rx + (dot || !whole && base < 1 ? 1.3 : .6) * sp;
+  const top = y0(high) - 3; if (top > g.canvas.clientHeight || bottom < 0) return;
+  const glyph = (k, x, y, z = 1) => { g.save(); g.translate(x, y); g.scale(sp / 250 * z, -sp / 250 * z); g.fill(ink(k)); g.restore(); };
+  g.save(); g.globalAlpha = dim ? .3 : 1; g.fillStyle = '#fffaf2'; g.strokeStyle = color; g.lineWidth = 2; g.beginPath(); if (g.roundRect) g.roundRect(a, top, b - a, bottom - top, 5); else g.rect(a, top, b - a, bottom - top); g.fill(); g.stroke();
+  g.strokeStyle = '#8b827d'; g.lineWidth = 1; for (let i = 0; i < 5; i++) { const y = y0(ref - 2 * i); g.beginPath(); g.moveTo(a + 1, y); g.lineTo(b - 1, y); g.stroke(); }
+  g.fillStyle = g.strokeStyle = '#17120f'; if (R) glyph('gclef', a + .25 * sp, y0(ref - 6), .8); else glyph('fclef', a + .25 * sp, y0(ref - 2), .8);
+  ns.forEach((n, i) => {
+    const x = xs[i], y = y0(n.dia); P.lined.push({ n, x, y, bottom }); g.lineWidth = 1; g.strokeStyle = '#5d5450';
+    for (let q = ref + 2; q <= n.dia; q += 2) { g.beginPath(); g.moveTo(x - rx - 3, y0(q)); g.lineTo(x + rx + 3, y0(q)); g.stroke(); } for (let q = ref - 10; q >= n.dia; q -= 2) { g.beginPath(); g.moveTo(x - rx - 3, y0(q)); g.lineTo(x + rx + 3, y0(q)); g.stroke(); }
+    const r = n.res, c = !r ? '#17120f' : r.s === 'ok' ? '#15803d' : ['early', 'late', 'fixed'].includes(r.s) ? '#b45309' : '#c0162f'; g.fillStyle = g.strokeStyle = c; g.beginPath(); g.ellipse(x, y, open ? rx * .92 : rx, open ? .5 * sp : .6 * sp, whole ? 0 : -.24, 0, 7); if (open) { g.lineWidth = .24 * sp; g.stroke(); } else g.fill();
+    g.fillStyle = g.strokeStyle = '#17120f'; if (acc[i]) glyph(acc[i], x - rx - 1.25 * sp, y); if (dot) { g.beginPath(); g.arc(x + rx + .5 * sp, y - ((ref - n.dia) % 2 === 0 ? sp / 2 : 0), .2 * sp, 0, 7); g.fill(); }
+  });
+  /* one stem each, as the heads are spread out over their keys. A beam joins them so a chord still reads as one */
+  if (!whole) { const e = y0(stemTo), k = up ? .94 : -.94; g.lineWidth = Math.max(1.3, .13 * sp); xs.forEach((x, i) => { g.beginPath(); g.moveTo(x + rx * k, y0(ds[i])); g.lineTo(x + rx * k, e); g.stroke(); }); if (xs.length > 1) { g.beginPath(); g.moveTo(Math.min(...xs) + rx * k, e); g.lineTo(Math.max(...xs) + rx * k, e); g.stroke(); } if (base < 1) glyph((base < .5 ? 'f16' : 'f8') + (up ? 'u' : 'd'), (up ? Math.max(...xs) : Math.min(...xs)) + rx * k, e); }
+  g.restore();
 }
 
 /* ---------- notes coming in, from anywhere ---------- */
@@ -2446,10 +2544,13 @@ function micError(e) {
   if (e.name === 'NotAllowedError' || e.name === 'SecurityError') return 'The microphone is blocked. Look for the microphone or lock symbol by the address bar, choose Allow, then try again.';
   if (e.name === 'NotFoundError') return 'No microphone was found on this device.'; return 'The microphone would not start. Another app may be using it. ' + (e.message || '');
 }
+/* the ear keeps matching itself to this piano as you play, and remembers it */
+const tuneSay = () => { const T = SET.tuned, c = Math.round(SET.cents + (T && T.n >= 6 ? T.all : 0)), n = T ? Object.keys(T.keys).length : 0; return !SET.cents && !(T && T.n >= 6) ? 'The app matches itself to your piano\'s tuning while you play. If your piano is well out of tune, use the button above.' : `Your piano is ${Math.abs(c) < 4 ? 'in tune' : `${Math.abs(c)} cents ${c < 0 ? 'flat' : 'sharp'}`}, and the app allows for it.${n ? ` It has learned ${n} ${n === 1 ? 'key' : 'keys'} so far, and carries on as you play.` : ''}`; };
+let tuneT = 0; Mic.onTune = T => { SET.tuned = T; if (performance.now() - tuneT > 4000) { tuneT = performance.now(); save(); } };
 function listenBox(err = '') {
   Sound.start(); stopPlay(); if (P.score) reset();
   box(`<h2>How should I listen?</h2>${err ? `<p class="err">${esc(err)}</p>` : ''}
-    <h3>Any piano, with the microphone</h3>${Mic.on ? `<div class="meter"><i id="lv"></i></div><p class="heard" id="hd">Play a note</p><p id="hc">Play single notes and check the name matches.</p><div class="acts"><button class="ghost" data-a="tune">Match my piano's tuning</button><button class="ghost" data-a="off">Turn microphone off</button></div><p id="tn">${SET.cents ? `Set for a piano ${Math.abs(SET.cents)} cents ${SET.cents < 0 ? 'flat' : 'sharp'}.` : ''}</p>` : '<p>Put the phone, tablet or laptop on or beside the piano. Nothing is recorded, and nothing leaves this device.</p><div class="acts"><button class="big" data-a="mic">Use the microphone</button></div>'}
+    <h3>Any piano, with the microphone</h3>${Mic.on ? `<div class="meter"><i id="lv"></i></div><p class="heard" id="hd">Play a note</p><p id="hc">Play single notes and check the name matches. Talking in the room is fine, as long as the piano is the louder one.</p><div class="acts"><button class="ghost" data-a="tune">Start tuning again</button><button class="ghost" data-a="off">Turn microphone off</button></div><p id="tn">${tuneSay()}</p>` : '<p>Put the phone, tablet or laptop on or beside the piano. Nothing is recorded, and nothing leaves this device.</p><div class="acts"><button class="big" data-a="mic">Use the microphone</button></div>'}
     <label class="c"><input type="checkbox" id="phones" ${SET.phones ? 'checked' : ''}>I'm wearing headphones, so play sound while listening</label>
     <h3>A digital piano, with a cable or Bluetooth</h3><p id="mn"></p><div class="acts"><button class="ghost" data-a="midi">Look for my keyboard</button></div>
     <label class="c"><input type="checkbox" id="midiSound" ${SET.midiSound ? 'checked' : ''}>My keyboard makes no sound of its own, use the app's piano</label>
@@ -2457,9 +2558,9 @@ function listenBox(err = '') {
     <h3>Timing</h3><p>If you always show as late or early when you know you were on the beat, slide this.</p><label class="f"><span>Take off <output id="dl">${SET.delay} ms</output></span><input id="delay" type="range" min="-100" max="250" step="5" value="${SET.delay}"></label>
     <div class="acts"><button class="big" data-a="done">Done</button></div>`,
     async e => { const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a;
-      if (a === 'done') $('#dlg').close(); else if (a === 'mic') { b.disabled = true; b.textContent = 'Asking the browser'; try { await Mic.start(SET.cents); micLabel(); listenBox(); } catch (x) { listenBox(micError(x)); } } else if (a === 'off') { Mic.stop(); micLabel(); listenBox(); }
+      if (a === 'done') $('#dlg').close(); else if (a === 'mic') { b.disabled = true; b.textContent = 'Asking the browser'; try { await Mic.start(SET.cents, SET.tuned); micLabel(); listenBox(); } catch (x) { listenBox(micError(x)); } } else if (a === 'off') { Mic.stop(); micLabel(); listenBox(); }
       else if (a === 'midi') { try { await MidiIn.start(); micLabel(); L.midi(true); } catch (x) { $('#mn').textContent = x.message === 'nomidi' ? 'This browser cannot talk to digital pianos. Chrome or Edge can. The microphone works too.' : 'The browser blocked the keyboard connection. Allow MIDI devices for this page and try again.'; } }
-      else if (a === 'tune') { const got = []; Mic.ear.cents = 0; $('#tn').textContent = 'Play the A above middle C five times, a second apart.'; L.tune = c => { got.push(c); $('#tn').textContent = `Heard ${got.length} of 5.`; if (got.length === 5) { got.sort((x, y) => x - y); L.tune = null; const c = Math.round(got[2]); SET.cents = Math.abs(c) < 6 ? 0 : c; Mic.ear.cents = SET.cents; save(); $('#tn').textContent = SET.cents ? `Done. Your piano is ${Math.abs(c)} cents ${c < 0 ? 'flat' : 'sharp'}, and the app now allows for it.` : 'Done. Your piano is in tune.'; } }; } });
+      else if (a === 'tune') { const got = []; Mic.ear.cents = 0; Mic.ear.retune(); SET.tuned = null; $('#tn').textContent = 'Play the A above middle C five times, a second apart.'; L.tune = c => { got.push(c); $('#tn').textContent = `Heard ${got.length} of 5.`; if (got.length === 5) { got.sort((x, y) => x - y); L.tune = null; const c = Math.round(got[2]); SET.cents = Math.abs(c) < 6 ? 0 : c; Mic.ear.cents = SET.cents; save(); $('#tn').textContent = SET.cents ? `Done. Your piano is ${Math.abs(c)} cents ${c < 0 ? 'flat' : 'sharp'}, and the app now allows for it.` : 'Done. Your piano is in tune.'; } }; } });
   L.level = p => { const l = $('#lv'); if (l) l.style.width = p * 100 + '%'; };
   L.heard = e => { const h = $('#hd'); if (!h) return; h.textContent = nm(spell(e.midi)); $('#hc').textContent = Math.abs(e.cents) > 35 ? 'A bit off standard tuning. Use the button below to match your piano.' : 'If the name matches the key you played, you are good to go.'; if (L.tune) { const c = (e.midi - 69) * 100 + e.cents; if (Math.abs(c) <= 160) L.tune(c); else $('#tn').textContent = `That sounded like ${nm(spell(e.midi))}. Play the A above middle C.`; } };
   L.midi = asked => { const m = $('#mn'); if (m) m.textContent = MidiIn.names.length ? 'Connected: ' + MidiIn.names.join(', ') + '.' : asked ? 'Nothing found. Check the cable, turn the piano on, then look again.' : 'This is the most exact way. Every note, every chord, no guessing.'; }; L.midi(false); L.tune = null;

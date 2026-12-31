@@ -11,7 +11,7 @@ A standalone app for learning piano and reading music. It listens to you play an
 
 ## What to expect from the listening
 
-A digital piano on a cable or Bluetooth is exact. The microphone is very good but not perfect. In tests with recorded grand piano notes mixed into every song it heard 94 to 99 in 100 notes depending on the conditions, with 1 to 3 in 100 false. If you leave one note out of a chord, about 1 time in 10 it won't notice. Notes an octave apart played together can't always be split, so the app gives you the benefit of the doubt. Phones, room noise and older pianos will vary.
+A digital piano on a cable or Bluetooth is exact. The microphone is very good but not perfect. In tests with recorded grand piano notes mixed into every song it heard 97 to 99 in 100 notes depending on the conditions, with up to 2 in 100 false. If you leave one note out of a chord, about 1 time in 10 it won't notice. Notes an octave apart played together can't always be split, so the app gives you the benefit of the doubt. Phones, room noise and older pianos will vary.
 
 ## Metronome
 
@@ -20,6 +20,10 @@ On the home page, and beside Start in every song. 30 to 240 beats a minute, tap 
 ## Small screens
 
 The controls fold away under Menu, and fold again when you press Start. The music shrinks if it has to, so a whole line always shows. In Options you can make the on screen piano smaller or hide it, and put the picture of the hands beside the music. Turn the phone sideways and that happens by itself.
+
+## Falling notes with the written note
+
+In Options, Show, pick **Falling, with the written note**. Each falling note then carries its own bit of stave just above it, with the note head right over the key to press, so there is one place to look.
 
 ## Learning to read
 
@@ -30,6 +34,18 @@ Under Learn to read music on the home page, and along the path:
 - **The signs.** Eight short topics, 62 signs, each with a drawing, what it means, its French and American names, and mostly a sound to hear. Each topic has a quiz, and there is one on everything.
 
 There is a full screen button at the bottom of every screen. iPhones don't allow it, so there it explains how to add the app to the home screen.
+
+## People talking
+
+The app tells a struck string from a voice: a string starts all at once, holds a dead steady pitch and fades, a voice slides and swells. It also keeps matching itself to your piano's tuning, as a whole and key by key, while you play. Tested with recorded voices it had not heard before, mixed over recorded piano:
+
+| Talking | Notes heard | Wrong notes made up, a minute |
+|---|---|---|
+| None | 97 to 98 in 100 | under 1 |
+| About half as loud as the piano | 95 in 100 | 1 to 2, it was 225 before |
+| As loud as the piano | 89 in 100 | 2, it was 285 before |
+
+A wrong key is harder to be sure of than a right one, so when people talk loudly it lets more wrong keys pass, about 4 in 10 when they are as loud as the piano. Singing, a TV with music, or another instrument will still confuse it. A cable or Bluetooth piano has none of these problems.
 
 ## Turning a song into sheet music
 
@@ -56,7 +72,8 @@ Checks:
 ```
 node tests/songs.test.js              every song adds up and can be fingered
 node tests/app.test.js                the whole app in a browser (needs playwright)
-node tests/ear.test.js <folder> -c0   the listening, using raw piano recordings, -c0 to -c8
+node tests/ear.test.js <folder> -c0   the listening, using raw piano recordings, -c0 to -c9
+node tests/talk.test.js <piano folder> <voices folder> fr,ru none,-6   the same with people talking
 ```
 
 ## Credits
