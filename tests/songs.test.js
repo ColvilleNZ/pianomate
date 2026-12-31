@@ -1,7 +1,7 @@
 // Every song parses, both hands fill every bar, and fingering stays playable.
 const M=require('../src/music.js'),{SONGS,LESSONS,PATH}=require('../src/songs.js');
 const all=[...SONGS,...LESSONS];let bad=0;const fail=m=>{bad++;console.log('FAIL',m)};
-const ids=new Set(all.map(s=>s.id));PATH.forEach(p=>ids.has(p)||fail('path '+p));
+const ids=new Set(all.map(s=>s.id));PATH.forEach(p=>p.startsWith('s:')||ids.has(p)||fail('path '+p));
 for(const s of all){let sc;try{sc=M.buildScore(s)}catch(e){fail(s.id+': '+e.message);continue}
  const last=sc.bars.length-1;
  sc.bars.forEach((b,i)=>{if(Math.abs(b.len-sc.full)>1e-6&&i!==0)fail(`${s.id} bar ${b.num} has ${b.len} of ${sc.full}`)});

@@ -19,7 +19,17 @@ On the home page, and beside Start in every song. 30 to 240 beats a minute, tap 
 
 ## Small screens
 
-The controls fold away under Menu, and fold again when you press Start. The music shrinks if it has to, so a whole line always shows. In Options you can make the on screen piano smaller or hide it, and put the picture of the hands beside the music. Turn the phone sideways and that happens by itself. Full screen is in the menu where the browser allows it, which iPhones don't.
+The controls fold away under Menu, and fold again when you press Start. The music shrinks if it has to, so a whole line always shows. In Options you can make the on screen piano smaller or hide it, and put the picture of the hands beside the music. Turn the phone sideways and that happens by itself.
+
+## Learning to read
+
+Under Learn to read music on the home page, and along the path:
+
+- **Name the note.** See a note, play it or pick its name.
+- **Place the notes.** The other way round: you get the letters and put the notes on the stave. Eight levels: five notes, climbing the scale, treble, bass, from the keys, sharps and flats, name and length, and by ear. Ten in a row finishes a level.
+- **The signs.** Eight short topics, 62 signs, each with a drawing, what it means, its French and American names, and mostly a sound to hear. Each topic has a quiz, and there is one on everything.
+
+There is a full screen button at the bottom of every screen. iPhones don't allow it, so there it explains how to add the app to the home screen.
 
 ## Turning a song into sheet music
 

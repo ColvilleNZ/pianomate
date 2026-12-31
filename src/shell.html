@@ -22,10 +22,12 @@
   </header>
   <main class="wrap">
     <section><h2>Your path</h2><p class="lead">Short lessons, each followed by a tune that uses what you just learned. Jump about if you like, nothing is locked.</p><ol id="path"></ol></section>
+    <section><h2>Learn to read music</h2><p class="lead">What every sign means, and quick games to make it stick.</p><ul id="learnL"></ul></section>
     <section><div class="row"><h2>Songs</h2><input id="find" type="search" placeholder="Find a song" aria-label="Find a song"><div class="seg" id="lev" role="group" aria-label="Level"></div></div><ul id="songs"></ul></section>
     <section class="own"><div><h2>Learn any song you like</h2><p>Game music, a favourite from YouTube, anything. Play it, and the app listens, writes out the sheet music and suggests the fingering. You choose how simple it is.</p></div><div class="two"><button class="big" id="make">Turn a song into sheet music</button><label class="file ghost">Open a MIDI file<input id="midiFile" type="file" accept=".mid,.midi,audio/midi"></label></div></section>
     <footer><p>Everything stays on this device. Sound from your microphone or a song is used to find the notes, then thrown away. It is never saved or sent anywhere.</p><p>Piano sound: Salamander Grand Piano by Alexander Holm, CC BY 3.0. Music symbols: Bravura by Steinberg, SIL OFL. Note finding: Basic Pitch by Spotify, Apache 2.0.</p></footer>
   </main>
+  <div class="fsRow fixed"><button class="fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
 </div>
 
 <div id="play" hidden>
@@ -45,7 +47,6 @@
       <div class="seg" id="help" role="group" aria-label="How much help"></div>
       <button id="tweak" class="ghost" aria-expanded="false" hidden>Adjust the music</button>
       <label class="bars">Bars <input id="from" type="number" min="1" inputmode="numeric" aria-label="From bar"> to <input id="to" type="number" min="1" inputmode="numeric" aria-label="To bar"></label>
-      <button id="full" class="ghost ic" aria-label="Full screen" title="Full screen" hidden><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       <button id="more" class="ghost" aria-expanded="false">Options</button>
     </div>
     <div id="opts" hidden></div>
@@ -53,6 +54,7 @@
   </div>
   <div id="sayRow"><div class="beats" aria-hidden="true"></div><div id="say" role="status" aria-live="polite"></div></div>
   <div id="stage"><div id="chart" hidden></div><div id="sheet"></div><canvas id="fall" hidden></canvas></div>
+  <div class="fsRow"><button class="fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
   <div class="case" id="kbCase"><div class="felt"></div><div id="kb" class="kb"></div></div>
 </div>
 
@@ -60,8 +62,25 @@
   <div class="bar1"><button id="rBack" class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ttl"><h1>Reading notes</h1><p id="rStat"></p></div><div class="seg" id="rSet" role="group" aria-label="Which notes"></div><button data-listen class="ghost">Set up listening</button></div>
   <div id="rSay" role="status" aria-live="polite"></div>
   <div id="rSheet"></div>
+  <div class="fsRow"><button class="fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
   <div id="rBtns"></div>
   <div class="case"><div class="felt"></div><div id="rKb" class="kb"></div></div>
+</div>
+
+<div id="signs" class="scr" hidden>
+  <div class="bar1"><button id="sgBack" class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ttl"><h1 id="sgTitle"></h1></div><button id="sgQuiz" class="big"></button></div>
+  <div id="sgBody"></div>
+  <div class="fsRow"><button class="fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+</div>
+
+<div id="place" class="scr" hidden>
+  <div class="bar1"><button id="pBack" class="ic" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><div class="ttl"><h1>Place the notes</h1><p id="pStat"></p></div><select id="pLevel" aria-label="Level"></select></div>
+  <div id="pSay" role="status" aria-live="polite"></div>
+  <div id="pAsk"></div>
+  <div id="pStage"></div>
+  <div id="pTools"></div>
+  <div class="fsRow"><button class="fs" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+  <div class="case" id="pKbCase" hidden><div class="felt"></div><div id="pKb" class="kb"></div></div>
 </div>
 
 <dialog id="dlg"></dialog>

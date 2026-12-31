@@ -119,5 +119,5 @@ const LESSONS = [
 ];
 LESSONS.forEach(l => { l.lesson = true; l.level = 0; l.by = 'Lesson'; });
 /* The learning path mixes a short lesson with a tune that uses it. */
-const PATH = ['l1', 'l2', 'l3', 'mary', 'l4', 'ode', 'l5', 'jingle', 'l6', 'l7', 'twinkle', 'l8', 'saints', 'l9', 'frere', 'cancan', 'l10', 'birthday', 'fifth', 'l11', 'grace', 'l12', 'largo', 'swan', 'minuet', 'canon', 'elise'];
+const PATH = ['l1', 'l2', 'l3', 'mary', 'l4', 's:length', 'ode', 'l5', 'jingle', 's:stave', 'l6', 'l7', 'twinkle', 'l8', 'saints', 's:rests', 'l9', 'frere', 'cancan', 's:loud', 'l10', 's:sharps', 'birthday', 'fifth', 's:tempo', 'l11', 'grace', 'l12', 's:touch', 'largo', 'swan', 'minuet', 's:road', 'canon', 'elise'];
 if (typeof module !== 'undefined') module.exports = { SONGS, LESSONS, PATH };

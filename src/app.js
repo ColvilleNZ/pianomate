@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const STORE = 'pianomate';
-const DEF = { songs: {}, days: {}, know: {}, own: [], set: { letters: 'fade', names: 'abc', fingers: true, hand: true, keys: 'stuck', keyNames: true, view: 'sheet', metro: true, backing: true, phones: false, midiSound: false, size: 14, cents: 0, delay: 0, bpm: 90, beats: 4, sub: 1, click: 'wood', clickVol: .7, accent: true, flash: true, count: 1, faster: '', piano: 'big', slim: false, mode: 'wait', read: 'five' } };
+const DEF = { songs: {}, days: {}, know: {}, own: [], signs: {}, place: {}, set: { place: 'five', letters: 'fade', names: 'abc', fingers: true, hand: true, keys: 'stuck', keyNames: true, view: 'sheet', metro: true, backing: true, phones: false, midiSound: false, size: 14, cents: 0, delay: 0, bpm: 90, beats: 4, sub: 1, click: 'wood', clickVol: .7, accent: true, flash: true, count: 1, faster: '', piano: 'big', slim: false, mode: 'wait', read: 'five' } };
 let DB = structuredClone(DEF);
 try { const d = JSON.parse(localStorage.getItem(STORE)); if (d) { DB = { ...DB, ...d, set: { ...DB.set, ...d.set } }; } } catch (e) { /* private window: carry on without saving */ }
 const save = () => { try { localStorage.setItem(STORE, JSON.stringify(DB)); return true; } catch (e) { return false; } };
@@ -58,7 +58,7 @@ class Keyboard {
 }
 
 /* ---------- progress ---------- */
-const byId = id => [...SONGS, ...LESSONS].find(s => s.id === id) || DB.own.find(s => s.id === id);
+const byId = id => [...SONGS, ...LESSONS].find(s => s.id === id) || TOPICS.find(t => t.id === id) || DB.own.find(s => s.id === id);
 const starsOf = id => (DB.songs[id] || {}).stars || 0;
 function streak() { let n = 0; const d = new Date(); if (!DB.days[dayKey(d)]) d.setDate(d.getDate() - 1); while (DB.days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); } return n; }
 const know = n => DB.know[n.dia] || 0;
@@ -69,14 +69,18 @@ function touchTime() { const n = performance.now(); if (lastAct && n - lastAct <
 
 /* ---------- home ---------- */
 let lev = 'all';
+/* one screen at a time */
+function show(id) { if (id !== 'signs') stopSign(); if (id !== 'read') R.on = false; if (typeof PL !== 'undefined') { PL.on = false; clearTimeout(PL.next); } for (const s of ['home', 'play', 'read', 'signs', 'place']) $('#' + s).hidden = s !== id; if (id !== 'play') P.score = null; }
 function home() {
-  stopPlay(); R.on = false; $('#play').hidden = $('#read').hidden = true; $('#home').hidden = false; P.score = null;
+  stopPlay(); show('home');
   const next = PATH.find(id => !starsOf(id)) || PATH[0], nx = byId(next);
   $('#next').textContent = (Object.keys(DB.songs).length ? 'Carry on: ' : 'Start here: ') + nx.title; $('#next').onclick = () => open(next);
   const mins = Math.round(Object.values(DB.days).reduce((a, b) => a + b, 0) / 60), kn = Object.values(DB.know).filter(v => v >= KNOWN).length, st = streak();
   $('#stats').innerHTML = [[st, st === 1 ? 'day in a row' : 'days in a row'], [mins, mins === 1 ? 'minute played' : 'minutes played'], [kn, kn === 1 ? 'note you can read' : 'notes you can read']].map(([v, l]) => `<div><dt>${l}</dt><dd>${v}</dd></div>`).join('');
   $('#path').innerHTML = PATH.map((id, i) => { const s = byId(id), d = starsOf(id); return `<li class="${s.lesson ? '' : 'song'} ${d ? 'done' : ''} ${id === next ? 'now' : ''}"><button data-id="${id}"><i>${i + 1}</i><span>${esc(s.title)}</span><small>${s.lesson ? 'Lesson' : 'Song'}${d ? ', done' : ''}</small></button></li>`; }).join('');
   const now = $('#path .now'); if (now) $('#path').scrollLeft = now.offsetLeft - $('#path').offsetLeft - 160;
+  const row = (act, t, sub, st) => `<li><button class="s" ${act}><b>${t}</b>${st}<small>${sub}</small></button></li>`, done = PLACE.filter(l => (DB.place[l.id] || 0) >= 10).length;
+  $('#learnL').innerHTML = row('data-learn="read"', 'Name the note', 'See a note, say what it is', '') + row('data-learn="place"', 'Put the note on the stave', done ? `${done} of ${PLACE.length} levels done` : `Get the letters, place the notes, ${PLACE.length} levels`, '') + TOPICS.map(t => { const k = t.signs.filter(sKnown).length; return row(`data-id="${t.id}"`, esc(t.title), k ? `${k} of ${t.signs.length} learned` : `${t.signs.length} signs`, stars(starsOf(t.id))); }).join('') + row('data-learn="mixed"', 'Quiz on all the signs', 'A dozen, mostly ones you don\'t know yet', '');
   list();
 }
 function list() {
@@ -99,12 +103,12 @@ const say = (t, c = '') => { const e = $('#say'); if (e.textContent !== t) e.tex
 const MODE_SAY = { listen: 'Press Start and the app plays it for you. Watch the keys and follow the music.', wait: 'Press Start. The app waits for you at every note, so take your time.', time: 'Press Start. You get a count in, then play along in time. You will see how you went at the end.' };
 
 function open(id) {
-  const song = byId(id); if (!song) return; stopPlay(); Sound.start();
+  const song = byId(id); if (!song) return; if (song.topic) { signs(id); return; } stopPlay(); Sound.start();
   try { P.score = buildScore(song.own ? ownSong(song) : song); } catch (e) { alertBox('That song could not be opened', e.message); return; }
   const sc = P.score, hasL = sc.L.some(e => !e.rest), hasR = sc.R.some(e => !e.rest);
   if (song.src) { song.bpm = sc.song.bpm; song.meter = sc.song.meter; }
   P.song = song; P.pick = null; P.speed = (DB.songs[id] || {}).speed || (song.lesson ? 1 : .7); P.mode = SET.mode; P.a = 0; P.b = sc.bars.length - 1; P.two = hasL && hasR; P.hands = P.two ? (song.lesson ? 'B' : (DB.songs[id] || {}).hands || 'R') : hasL ? 'L' : 'R';
-  $('#home').hidden = $('#read').hidden = true; $('#play').hidden = false; $('#pTitle').textContent = song.title; $('#pBy').textContent = song.by;
+  { const keepScore = P.score; show('play'); P.score = keepScore; } $('#pTitle').textContent = song.title; $('#pBy').textContent = song.by;
   seg($('#mode'), [['listen', 'Listen'], ['wait', 'Step by step'], ['time', 'In time']], P.mode, v => { stopPlay(); P.mode = SET.mode = v; save(); clearMarks(); reset(); say(MODE_SAY[v]); });
   $('#hands').hidden = !P.two; seg($('#hands'), [['R', 'Right hand'], ['L', 'Left hand'], ['B', 'Both']], P.hands, v => { stopPlay(); P.hands = v; keep({ hands: v }); draw(); });
   seg($('#help'), [['lots', 'Lots of help'], ['some', 'Some'], ['none', 'None']], helpLevel(), v => {
@@ -177,7 +181,7 @@ function guide(st, lit) {
 function start() {
   Sound.start(); if (P.running) { stopPlay(); say(P.mode === 'time' ? 'Stopped. Press Start to go again from the first bar.' : 'Stopped.'); reset(); return; }
   P.act = pickSteps(); if (!P.act.length) { say('There is nothing for that hand in those bars.', 'bad'); return; }
-  clearMarks(); P.running = true; P.sysShown = -1; $('#run').textContent = 'Stop'; if (P.mode !== 'wait') Metro.stop(); if (P.small && !P.slim) fold(true); P.idx = 0; P.extra = []; P.took = { hands: P.hands, whole: P.a === 0 && P.b === P.score.bars.length - 1 };
+  clearMarks(); P.running = true; $('#play').classList.add('going'); P.sysShown = -1; $('#run').textContent = 'Stop'; if (P.mode !== 'wait') Metro.stop(); if (P.small && !P.slim) fold(true); P.idx = 0; P.extra = []; P.took = { hands: P.hands, whole: P.a === 0 && P.b === P.score.bars.length - 1 };
   if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { P.wake = w; if (!P.running) w.release(); }).catch(() => {});
   if (P.mode === 'wait') { target(); loopFrame(); return; }
   const sc = P.score, spb = 60 / (P.song.bpm * P.speed), b0 = sc.bars[P.a], pu = P.a === 0 && sc.pickup, grid = pu ? b0.t + b0.len : b0.t;
@@ -188,7 +192,7 @@ function start() {
   P.flat = P.mode === 'time' ? P.act.flatMap(s => s.notes.map(n => ({ n, t: s.t, at: P.t0 + s.t * spb * 1000 }))) : []; P.lit = -1;
   say(P.mode === 'time' ? 'Listen to the count.' : 'Playing. Follow the yellow marker.'); loopFrame();
 }
-function stopPlay() { P.running = false; cancelAnimationFrame(P.raf); Sound.hush(); if (!Metro.on) beatLights(-1, 0); if (P.wake) { P.wake.release().catch(() => {}); P.wake = null; } $('#run').textContent = 'Start'; if (Mic.ear) Mic.ear.setExpected([]); }
+function stopPlay() { P.running = false; $('#play').classList.remove('going'); cancelAnimationFrame(P.raf); Sound.hush(); if (!Metro.on) beatLights(-1, 0); if (P.wake) { P.wake.release().catch(() => {}); P.wake = null; } $('#run').textContent = 'Start'; if (Mic.ear) Mic.ear.setExpected([]); }
 
 function loopFrame() {
   cancelAnimationFrame(P.raf); P.raf = requestAnimationFrame(loopFrame); if (!P.running) { cancelAnimationFrame(P.raf); return; }
@@ -309,7 +313,7 @@ Mic.onStop = micLabel;
 function micLabel() { const b = $('#micBtn'); b.classList.toggle('on', Mic.on || MidiIn.on); $('#menuBtn').classList.toggle('mic', Mic.on || MidiIn.on); const s = innerWidth < 860; b.setAttribute('aria-label', 'Set up listening'); b.textContent = Mic.on ? (s ? 'Mic on' : 'Listening') : MidiIn.on ? (s ? 'Piano on' : 'Keyboard connected') : s ? 'Set up' : 'Set up listening'; }
 const TYPE = 'awsedftgyhujkolp;'; addEventListener('keydown', e => {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox' || e.ctrlKey || e.metaKey || e.altKey || $('#dlg').open || !$('#home').hidden) return;
-  if (e.key === ' ' && !$('#play').hidden) { e.preventDefault(); if (!e.repeat) start(); return; } if (e.key === 'Escape') { home(); return; }
+  if (e.key === ' ' && !$('#play').hidden) { e.preventDefault(); if (!e.repeat) start(); return; } if (e.key === 'Escape') { home(); return; } if (PL.on) { PL.key(e); return; } if (!$('#signs').hidden) return;
   const i = TYPE.indexOf(e.key.toLowerCase()); if (i >= 0 && !e.repeat) press(60 + i + shiftBase(), 'type'); });
 addEventListener('keyup', e => { const i = TYPE.indexOf(e.key.toLowerCase()); if (i >= 0) [-24, -12, 0, 12].forEach(o => { if (sounding[60 + i + o]) release(60 + i + o); }); });
 const shiftBase = () => !R.on && P.score && P.hands === 'L' ? -12 : 0;
@@ -409,7 +413,7 @@ SETS.all[1] = [...SETS.bass[1], ...SETS.treble[1].slice(1)];
 const R = { on: false, run: 0, right: 0, tries: 0 };
 const rKb = new Keyboard($('#rKb'), m => press(m, 'touch'), release);
 function reading() {
-  stopPlay(); P.score = null; R.on = true; R.run = R.right = R.tries = 0; $('#home').hidden = $('#play').hidden = true; $('#read').hidden = false; Sound.start();
+  stopPlay(); show('read'); R.on = true; R.run = R.right = R.tries = 0; Sound.start();
   seg($('#rSet'), Object.entries(SETS).map(([k, v]) => [k, v[0]]), SET.read, v => { SET.read = v; save(); R.last = null; setup(); });
   const setup = () => { const s = SETS[SET.read][1]; $('#rKb').className = 'kb'; $('#rKb').style.setProperty('--kh', clamp(innerHeight * .19, 74, 160) + 'px'); rKb.range(Math.min(...s), Math.max(...s), innerWidth > 700 ? 15 : 8); $('#rBtns').innerHTML = [0, 1, 2, 3, 4, 5, 6].map(l => `<button data-l="${l}">${SET.names === 'doremi' ? SOLFEGE[l] : LETTERS[l]}</button>`).join(''); ask1(); }; setup();
 }
@@ -430,7 +434,7 @@ function answer(midi, src, letter) {
 $('#home').addEventListener('click', e => { const b = e.target.closest('[data-id]'), r = e.target.closest('[data-rm]'); if (b) open(b.dataset.id); if (r) { const s = byId(r.dataset.rm); box(`<h2>Remove this song?</h2><p>${esc(s.title)} and its stars will be gone from this device.</p><div class="acts"><button class="big" data-y>Remove</button><button class="ghost">Keep it</button></div>`, x => { const c = x.target.closest('button'); if (!c) return; if ('y' in c.dataset) { DB.own = DB.own.filter(o => o.id !== s.id); delete DB.songs[s.id]; save(); list(); } $('#dlg').close(); }); } });
 $('#find').oninput = list; seg($('#lev'), [['all', 'All'], ['1', 'Easy'], ['2', '2'], ['3', '3'], ['4', 'Hard'], ['own', 'Mine']], 'all', v => { lev = v; list(); });
 $('#midiFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) importMidi(f); };
-$('#toRead').onclick = reading; $('#make').onclick = () => makeBox(); $('#tweak').onclick = e => { const o = $('#adj'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); layout(); }; $('#back').onclick = $('#rBack').onclick = home; $('#run').onclick = start; $('#menuBtn').onclick = () => fold(!P.slim); $$('.metBtn').forEach(b => { b.onclick = metroBox; }); $$('[data-listen]').forEach(b => { b.onclick = () => listenBox(); });
+$('#toRead').onclick = reading; wireSigns(); $('#learnL').onclick = e => { const b = e.target.closest('[data-learn]'); if (b) ({ read: reading, place: () => placing(), mixed: () => { show('signs'); Sg.t = null; quiz(TOPICS.flatMap(t => t.signs)); } })[b.dataset.learn](); }; $('#make').onclick = () => makeBox(); $('#tweak').onclick = e => { const o = $('#adj'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); layout(); }; $('#back').onclick = $('#rBack').onclick = home; $('#run').onclick = start; $('#menuBtn').onclick = () => fold(!P.slim); $$('.metBtn').forEach(b => { b.onclick = metroBox; }); $$('[data-listen]').forEach(b => { b.onclick = () => listenBox(); });
 $('#speed').oninput = e => { P.speed = e.target.value / 100; showSpeed(); keep({ speed: P.speed }); if (P.running && P.mode !== 'wait') { stopPlay(); reset(); say('Speed changed. Press Start.'); } };
 $('#from').onchange = $('#to').onchange = () => { const n = P.score.bars.length; let a = clamp(Math.round(+$('#from').value) || 1, 1, n), b = clamp(Math.round(+$('#to').value) || n, 1, n); if (b < a) [a, b] = [b, a]; setBars(a - 1, b - 1); };
 $('#more').onclick = e => { const o = $('#opts'); o.hidden = !o.hidden; e.currentTarget.setAttribute('aria-expanded', !o.hidden); if (P.score) { layout(); } };
@@ -438,8 +442,18 @@ $('#opts').onchange = e => { const k = e.target.dataset.k; if (!k) return; SET[k
 $('#sheet').addEventListener('click', e => { const g = e.target.closest('.n'); if (g && !P.running) { const n = nodeNote(g); say(explain(n)); P.pick = n; if (P.song.src) adjust(); Sound.start(); Sound.note(n.midi, 0, .8); kb.flash(n.midi, 'good', 500); } });
 $('#rBtns').onclick = e => { const b = e.target.closest('button'); if (b) answer(null, 'btn', +b.dataset.l); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && P.running) { stopPlay(); reset(); say('Paused while you were away. Press Start.'); } if (document.hidden) save(); });
-let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { heroSize(); micLabel(); if (P.score && !$('#play').hidden) { const was = P.small; fold(); if (was !== P.small) P.slim = P.small || SET.slim; fold(); layout(); } else if (R.on) { const s = SETS[SET.read][1]; rKb.range(Math.min(...s), Math.max(...s), innerWidth > 700 ? 15 : 8); } }, 150); });
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { heroSize(); micLabel(); if (P.score && !$('#play').hidden) { const was = P.small; fold(); if (was !== P.small) P.slim = P.small || SET.slim; fold(); layout(); } else if (PL.on) { plDraw(); if (PL.lv.keys) plKeys(); } else if (R.on) { const s = SETS[SET.read][1]; rKb.range(Math.min(...s), Math.max(...s), innerWidth > 700 ? 15 : 8); } }, 150); });
 function heroSize() { $('#heroKb').style.setProperty('--kh', clamp(innerWidth * .15, 100, 210) + 'px'); heroKb.range(48, innerWidth > 900 ? 84 : 67, innerWidth > 900 ? 22 : 11); $('#heroKb').className = 'kb names'; }
-heroSize(); micLabel(); home();
-if (document.fullscreenEnabled) { const f = $('#full'); f.hidden = false; f.onclick = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); if (P.small) fold(true); }; document.addEventListener('fullscreenchange', () => { f.ariaLabel = f.title = document.fullscreenElement ? 'Leave full screen' : 'Full screen'; }); }
+heroSize(); micLabel();
+/* full screen, from the button at the bottom of every screen */
+const FSC = { el: () => document.fullscreenElement || document.webkitFullscreenElement, can: document.fullscreenEnabled || document.webkitFullscreenEnabled, app: navigator.standalone || matchMedia('(display-mode: standalone)').matches };
+function fullScreen() {
+  const d = document.documentElement;
+  if (FSC.el()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+  if (FSC.can) { try { const p = (d.requestFullscreen || d.webkitRequestFullscreen).call(d); if (p && p.catch) p.catch(() => {}); } catch (e) {} if (!$('#play').hidden) fold(true); return; }
+  alertBox('Full screen on an iPhone', 'iPhones don\'t let a web page go full screen. Do this once and you get the same thing: in Safari, tap Share, then Add to Home Screen. Open Piano Mate from its new picture and the browser bars are gone.');
+}
+if (!FSC.can && FSC.app) $$('.fsRow').forEach(e => { e.hidden = true; });
+$$('.fs').forEach(b => { b.onclick = fullScreen; });
+for (const t of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(t, () => $$('.fs').forEach(b => { b.classList.toggle('on', !!FSC.el()); b.title = FSC.el() ? 'Leave full screen' : 'Full screen'; b.setAttribute('aria-label', b.title); }));
 if ('serviceWorker' in navigator && /^http/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
